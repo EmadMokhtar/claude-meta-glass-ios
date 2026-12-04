@@ -28,6 +28,16 @@ private func errorMessage(code: String, message: String) -> String {
     sse("error", #"{"code":"\#(code)","message":"\#(message)"}"#)
 }
 
+/// Holds a stream in a property of a heap object. A local value can be released after its last use,
+/// so a test that must keep a stream alive until a known moment holds it here and sets `stream` to nil.
+private final class StreamHolder: @unchecked Sendable {
+    var stream: AsyncThrowingStream<TurnEvent, any Error>?
+
+    init(_ stream: AsyncThrowingStream<TurnEvent, any Error>) {
+        self.stream = stream
+    }
+}
+
 /// Tests of `HTTPGatewayClient` against a stub network. No test opens a socket.
 /// The time limit is a safety net: a stream that never ends must fail a test, not stop the whole run.
 @Suite(.timeLimit(.minutes(1)))
@@ -429,17 +439,45 @@ struct HTTPGatewayClientTests {
 
     // MARK: Barge-in: the consumer stops, the connection closes
 
-    @Test func closesTheConnectionWhenTheConsumerStopsIterating() async throws {
+    // Three shapes, because `AsyncThrowingStream` cancels the request only when the reading task is cancelled
+    // or the stream is released (see the type comment of `HTTPGatewayClient`):
+    // 1. a temporary stream left with `break` (released at the end of the loop),
+    // 2. a stream that the caller holds, released later,
+    // 3. a cancelled reading task.
+
+    @Test func closesTheConnectionWhenATemporaryStreamIsLeftWithBreak() async throws {
         let server = StubServer()
         answerTurns(server, StubResponse(chunks: [StubResponse.padding, turnMessage], ending: .holdOpen))
         let client = makeClient(server)
 
+        // The stream is a temporary value, so the loop holds the only reference. It is released when the loop ends.
         for try await event in client.startTurn(request) {
             #expect(event == .turnStarted(id: "turn_1"))
             // The server is still talking, so nothing has stopped the request yet.
             #expect(server.stopLoadingCount == 0)
             break
         }
+
+        #expect(await server.waitForStopLoading())
+    }
+
+    @Test func keepsTheConnectionAfterBreakWhileTheStreamIsHeldAndClosesItWhenTheStreamIsReleased() async throws {
+        let server = StubServer()
+        answerTurns(server, StubResponse(chunks: [StubResponse.padding, turnMessage], ending: .holdOpen))
+        let holder = StreamHolder(makeClient(server).startTurn(request))
+
+        if let stream = holder.stream {
+            for try await event in stream {
+                #expect(event == .turnStarted(id: "turn_1"))
+                break
+            }
+        }
+        // The loop is over, but the caller still holds the stream. `break` did not cancel the request.
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(server.stopLoadingCount == 0)
+
+        // Releasing the stream cancels the request.
+        holder.stream = nil
 
         #expect(await server.waitForStopLoading())
     }

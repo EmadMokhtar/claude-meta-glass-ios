@@ -13,9 +13,16 @@ import Foundation
 /// - The body ends without `done` or `error`, or the gateway sends bad data: the stream throws
 ///   `GatewayError(.invalidResponse)`. A cut connection must not look like a finished answer.
 ///
-/// When the consumer stops iterating, or its task is cancelled, the request is cancelled and the
-/// connection closes. The gateway then stops the call to Claude. This is how barge-in
-/// (the user interrupts the answer) reaches the gateway.
+/// How the request is cancelled (this is how barge-in, the user interrupts the answer, reaches the gateway):
+/// - The task that reads the stream is cancelled. This is the way to interrupt an answer: cancel that task.
+/// - The stream is released: no reference to it is left.
+///
+/// In both cases the connection closes, and the gateway stops the call to Claude.
+///
+/// A `break` out of the `for try await` loop does not cancel the request while the caller still holds the
+/// stream, for example in a local value or a property. `AsyncThrowingStream` ends the request only when
+/// the reading task is cancelled or the stream is released. Until then the request keeps running and
+/// its events are buffered without limit. So do not rely on `break`. Cancel the task, or release the stream.
 public final class HTTPGatewayClient: GatewayClient {
     /// The largest part of a stream that may arrive without a complete message, in bytes.
     static let defaultMaxMessageBytes = 1_048_576
@@ -56,7 +63,8 @@ public final class HTTPGatewayClient: GatewayClient {
     // MARK: GatewayClient
 
     /// Sends `POST /v1/turns` and streams the events of the answer. The request starts when this method is called.
-    /// If the caller drops the stream, the request is cancelled. See the type comment for how the stream ends.
+    /// It is cancelled when the task that reads the stream is cancelled, or when the stream is released.
+    /// A `break` while the caller still holds the stream does not cancel it. See the type comment for how the stream ends.
     public func startTurn(_ request: TurnRequest) -> AsyncThrowingStream<TurnEvent, any Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
@@ -67,7 +75,8 @@ public final class HTTPGatewayClient: GatewayClient {
                     continuation.finish(throwing: Self.failure(from: error))
                 }
             }
-            // The consumer stopped, or its task was cancelled. Cancelling the task cancels the request.
+            // AsyncThrowingStream calls this when the reading task is cancelled or when the stream is released.
+            // A plain `break` does not call it while the stream is still held. Cancelling the task cancels the request.
             continuation.onTermination = { _ in
                 task.cancel()
             }
