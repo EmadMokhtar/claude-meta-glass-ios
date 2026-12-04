@@ -81,6 +81,9 @@ public protocol AudioLoopback: AnyObject {
 public protocol CuePlaying: AnyObject {
     /// Plays the cue and returns when it has played.
     func play(_ cue: Cue) async throws
+
+    /// Stops all audio of the engine that plays the cues.
+    func stop()
 }
 
 /// The microphone permission of iOS.

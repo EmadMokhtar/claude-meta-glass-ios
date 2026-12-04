@@ -132,6 +132,10 @@ final class FakeCues: CuePlaying {
         log.append("cue(\(cue.rawValue))")
         onPlay?(cue)
     }
+
+    func stop() {
+        log.append("cue.stop")
+    }
 }
 
 @MainActor
