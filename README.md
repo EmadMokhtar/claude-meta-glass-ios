@@ -246,26 +246,33 @@ Keychain items stay on the phone when you delete the app. If you delete the app 
     - Expected: "Gateway: not reachable" (red).
 24. Press "Talk" and ask a question.
     - Expected: after the confirm sound you hear "I can't reach the gateway." The same sentence shows in red on the screen. The state goes back to "idle".
-    - You can also turn off Wi-Fi on the phone instead of stopping the gateway. If the app then waits a long time and says "The gateway took too long to answer.", write it down: that is the timeout, not the unreachable case.
 25. Start the gateway again with `just run`. In the app, open Settings and tap "Done".
+    - Expected: "Gateway: reachable".
+26. Turn off the network of the phone: in the Control Center, turn off Wi-Fi and mobile data. Leave Bluetooth on, so the glasses stay connected. Do not use Airplane mode: it turns Bluetooth off.
+    - Expected: the Wi-Fi and mobile data buttons are off. Bluetooth stays on.
+27. Press "Talk" and ask a question.
+    - Expected: after the confirm sound you hear "I can't reach the gateway." The same sentence shows in red on the screen. The state goes back to "idle".
+    - Recorded alternative: if iOS waits for the network instead of failing at once, you hear "The gateway took too long to answer." after a wait. Write down which sentence you heard and how long you waited.
+    - If you hear "Something went wrong. Please try again." and no confirm sound, speech recognition for your language needs the network. Write it down. Step 24 still tests the gateway error.
+28. Turn on Wi-Fi and mobile data again. Wait until the phone is back on the Wi-Fi network. In the app, open Settings and tap "Done".
     - Expected: "Gateway: reachable".
 
 ### D. Interruptions and the audio check
 
-26. Press "Talk", ask "Explain how a bicycle works in six sentences.", and fold the glasses while the voice speaks.
+29. Press "Talk", ask "Explain how a bicycle works in six sentences.", and fold the glasses while the voice speaks.
     - Expected, within a few seconds: the voice stops. The state goes back to "idle". No sentence is spoken and no red text shows.
-27. Unfold the glasses and put them on. Press "Talk" and ask a short question.
+30. Unfold the glasses and put them on. Press "Talk" and ask a short question.
     - Expected: the start sound and the answer play in the glasses. If they play on the phone, write it down: the glasses did not come back as the route.
-28. When the answer is finished, wait for the start sound. Ask "Explain how a bicycle works in six sentences." Call the iPhone from another phone while the voice speaks.
+31. When the answer is finished, wait for the start sound. Ask "Explain how a bicycle works in six sentences." Call the iPhone from another phone while the voice speaks.
     - Expected: the voice stops when the call comes in, at the latest when you answer it. The state goes back to "idle". No red text shows. The call works as usual.
-29. End the call. Press "Talk" and ask a short question.
+32. End the call. Press "Talk" and ask a short question.
     - Expected: the turn works as usual.
-30. When the answer is finished, wait for the start sound. Press "Stop".
-31. Scroll down to "Audio check". Turn on "Keep the audio session active".
+33. When the answer is finished, wait for the start sound. Press "Stop".
+34. Scroll down to "Audio check". Turn on "Keep the audio session active".
     - Expected: the "Talk" button turns grey. A hint under it says: Turn off "Keep the audio session active" to talk.
-32. Turn the switch off.
+35. Turn the switch off.
     - Expected: the "Talk" button is on again, and the hint is gone.
-33. Press "Talk". Scroll down to "Audio check" while the app listens.
+36. Press "Talk". Scroll down to "Audio check" while the app listens.
     - Expected: the controls of the audio check are grey until the turn ends. The audio check and a voice turn cannot share the microphone ([ADR 0028](docs/adr/0028-input-bus-ownership.md)). Press "Stop" to end the turn.
 
 Milestone 3 is done when the steps for these points pass, and the time is written down:
@@ -273,7 +280,7 @@ Milestone 3 is done when the steps for these points pass, and the time is writte
 - Ask a question and hear the answer in the glasses (steps 8 to 10).
 - A follow-up question works without pressing again (step 11).
 - "Interrupt" stops the voice at once (step 12).
-- With the gateway stopped, you hear a short error sentence (step 24).
+- With the network off (and with the gateway stopped), you hear a short error sentence: "I can't reach the gateway." (steps 27 and 24). "The gateway took too long to answer." is also a short error sentence, but write it down.
 - The time from end of speech to first sound is measured, with a target under 3 s (steps 15 to 17).
 
 In the iOS Simulator, the audio engine can stop the app with an audio-service timeout when the audio service of the Mac is stuck. This happened on 4 December 2026, also with the Milestone 2 build, so it is not a bug of the app. Restarting the audio service (`sudo killall coreaudiod` stops it, and macOS starts it again) or restarting the Mac should fix it.
@@ -293,7 +300,8 @@ Test hardware, as reported by the owner: Ray-Ban Meta Wayfarer, model RW4012, Ge
 | Time from the end of speech to the first sound of the answer (target under 3 s). Write the four time values of three answers here. | 3 | Not tested yet |
 | A follow-up question works without pressing Talk again (start sound, then speak within 6 s) | 3 | Not tested yet |
 | "Interrupt" during the answer stops the voice at once, and the app listens again | 3 | Not tested yet |
-| With the gateway stopped or the network off, the app says "I can't reach the gateway." | 3 | Not tested yet |
+| With the network off (Wi-Fi and mobile data off), the app says "I can't reach the gateway." If iOS waits for the network, it says "The gateway took too long to answer." Write down which sentence and how long the wait was. | 3 | Not tested yet |
+| With the gateway stopped, the app says "I can't reach the gateway." | 3 | Not tested yet |
 | A wrong token gives "The gateway token is wrong. Check it in Settings." | 3 | Not tested yet |
 | The token stays in the Keychain after the app restarts, and "Delete token" removes it | 3 | Not tested yet |
 | Folding the glasses during an answer stops the turn, with no sentence and no error text | 3 | Not tested yet |
