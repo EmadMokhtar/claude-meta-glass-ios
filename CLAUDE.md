@@ -1,0 +1,74 @@
+# CLAUDE.md: claude-meta-glass-ios
+
+This is the iPhone app of Claude Meta Glass. It is written in Swift with SwiftUI. You talk to Claude through Ray-Ban Meta glasses. The app listens through the glasses microphone and turns speech into text on the phone. It sends the text, and later photos, to the gateway. It speaks the answer in the glasses speakers.
+
+## Read first
+
+- `docs/PLAN.md`: the full project plan. The plan uses the working name "Lookout". `docs/decisions.md` maps every plan name to the name in this repository.
+- `docs/decisions.md`: every difference from the plan.
+- The API contract is `api/openapi.yaml` in the gateway repository, `EmadMokhtar/claude-meta-glass-gateway`. The gateway changes first. This client follows.
+
+## Status
+
+Milestone 0 is done: `project.yml`, the app target, the `CMGKit` package with empty modules, and one unit test. Next: Milestone 2 (audio path proof), then Milestone 3 (voice loop).
+
+## Layout
+
+- `project.yml`: XcodeGen input. The `.xcodeproj` is generated, and Git ignores it. Edit `project.yml`, never the `.xcodeproj`.
+- `ClaudeMetaGlass/`: the app target. `ClaudeMetaGlassApp.swift`, `Info.plist`, `ClaudeMetaGlass.entitlements`, `Views/`, and later `Intents/` (Milestone 4).
+- `Packages/CMGKit/`: a local Swift package with no user interface. It has unit tests.
+  - `CMGCore`: `TurnCoordinator` (the state machine), protocols and models. It imports no Apple audio or speech framework.
+  - `CMGAudio`: audio session manager, route monitor, cue sounds.
+  - `CMGSpeech`: transcriber, speaker, sentence chunker.
+  - `CMGGateway`: gateway client and SSE (server-sent events) parser.
+  - `CMGTriggers`: one type per trigger source.
+  - `CMGGlasses`: the only module that imports Meta's toolkit.
+- `Config/`: `Debug.xcconfig` and `Release.xcconfig`. `Secrets.xcconfig` holds the team ID and bundle ID. It is local, and Git ignores it.
+- `scripts/simulator-id.sh`: finds an iPhone simulator for `make test`.
+
+## Commands
+
+These need macOS, Xcode 26.4 or later, and XcodeGen.
+
+- `make generate`: create the Xcode project from `project.yml`.
+- `make build`: build the app for the simulator, without signing.
+- `make test`: run the unit tests through the app scheme.
+- `make test-kit`: run the `CMGKit` tests from the package alone.
+- `make open`: generate the project and open it in Xcode.
+
+Run `make build` and `make test` before you say that a task is done. On Linux there is no `xcodebuild`. Then say clearly that you could not build or test.
+
+## How to work
+
+- Work on one milestone at a time. Stop at the end of each milestone and wait for the human check.
+- Read the milestone and the design section it refers to before you write code.
+- Keep the decisions D1 to D11 from the plan. If one looks wrong, stop and explain. Do not change the design silently.
+- Treat every **VERIFY** item as unknown. Build the smallest possible test. Give the human exact steps and the expected result for each step. Write the result into the "Hardware results" section of `README.md`.
+- Small commits, one topic each.
+- Add tests with every module.
+- Say clearly what you could not test, because it needs the phone or the glasses.
+- Record every difference from the plan in `docs/decisions.md`, with one sentence of reason.
+
+## Swift rules
+
+- Swift 6 language mode, with strict concurrency checks.
+- Use `async`/`await` and `AsyncStream`. User interface code runs on `@MainActor`.
+- No force unwrap (`!`) outside tests.
+- Only `CMGGlasses` imports Meta's toolkit. Only `CMGAudio` and `CMGSpeech` import `AVFoundation`, `AVFAudio` or `Speech`.
+- Every external part sits behind a protocol in `CMGCore`, so tests can replace it with a fake.
+- The app keeps no conversation history. It keeps only a session ID.
+- The Claude API key never goes into this app. The app stores only the gateway token, in the Keychain.
+- New tests use Swift Testing: `import Testing`, `@Test`, `#expect`.
+
+## Meta's toolkit
+
+- Meta's toolkit is the Wearables Device Access Toolkit, called DAT in the plan.
+- Do not write toolkit calls from memory. Search Meta's documentation with the `mwdat-ios` plugin first. Its API changes between versions.
+- `.claude/settings.json` registers the plugin's marketplace. Install the plugin once with `claude plugin install mwdat-ios@mwdat-ios-marketplace --scope project`.
+- Pin an exact toolkit version in `Packages/CMGKit/Package.swift`.
+- Copy the `Info.plist` keys and the entitlements from the `CameraAccess` sample of the pinned version, not from the table in the plan.
+
+## Hardware
+
+- The iOS Simulator has no Bluetooth audio. Every audio route, trigger and camera check needs the real iPhone and the glasses.
+- The simulator can run the logic tests, and later the mock device tests (`MWDATMockDevice`).
