@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "mwdat-ios-marketplace": {
+      "source": {
+        "source": "github",
+        "repo": "meta/meta-wearables-dat-ios"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "mwdat-ios@mwdat-ios-marketplace": true
+  }
+}
