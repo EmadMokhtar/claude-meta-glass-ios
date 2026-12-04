@@ -28,6 +28,7 @@ let package = Package(
         // The only module that imports Meta's Wearables Device Access Toolkit (Milestone 5).
         .target(name: "CMGGlasses", dependencies: ["CMGCore"]),
         .testTarget(name: "CMGCoreTests", dependencies: ["CMGCore"]),
+        .testTarget(name: "CMGAudioTests", dependencies: ["CMGAudio", "CMGCore"]),
     ],
     swiftLanguageModes: [.v6]
 )

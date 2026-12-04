@@ -59,5 +59,6 @@ schemes:
       config: Debug
       targets:
         - package: CMGKit/CMGCoreTests
+        - package: CMGKit/CMGAudioTests
     archive:
       config: Release

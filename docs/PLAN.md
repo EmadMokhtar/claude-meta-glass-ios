@@ -1,4 +1,4 @@
-> **Note (4 December 2026).** This is a copy of the original plan. The plan uses the working name **Lookout**. The project is now called **Claude Meta Glass**. The name mapping and every other difference from this plan are in [`decisions.md`](decisions.md).
+> **Note (4 December 2026).** This is a copy of the original plan. The plan uses the working name **Lookout**. The project is now called **Claude Meta Glass**. The name mapping is in [`decisions.md`](decisions.md). Every difference from this plan is an ADR in [`adr/`](adr/README.md); this replaces the rule in "Rules for all work" to record deviations in `docs/decisions.md`.
 
 # Claude on Ray-Ban Meta Glasses: Project Plan
 
