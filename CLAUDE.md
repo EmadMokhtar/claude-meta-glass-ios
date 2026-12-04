@@ -5,7 +5,8 @@ This is the iPhone app of Claude Meta Glass. It is written in Swift with SwiftUI
 ## Read first
 
 - `docs/PLAN.md`: the full project plan. The plan uses the working name "Lookout". `docs/decisions.md` maps every plan name to the name in this repository.
-- `docs/decisions.md`: every difference from the plan.
+- `docs/adr/`: one ADR (architecture decision record) per decision. Read the list in `docs/adr/README.md`.
+- `docs/decisions.md`: the mapping from the plan's names to the names in this repository.
 - The API contract is `api/openapi.yaml` in the gateway repository, `EmadMokhtar/claude-meta-glass-gateway`. The gateway changes first. This client follows.
 
 ## Status
@@ -47,7 +48,10 @@ Run `make build` and `make test` before you say that a task is done. On Linux th
 - Small commits, one topic each.
 - Add tests with every module.
 - Say clearly what you could not test, because it needs the phone or the glasses.
-- Record every difference from the plan in `docs/decisions.md`, with one sentence of reason.
+- Record every decision in an ADR in `docs/adr/`, in the same commit as the change. A decision is every difference
+  from the plan, and every choice of design, library, tool or behaviour that someone could later question.
+  Copy `docs/adr/template.md`, use the next number, and add the ADR to the list in `docs/adr/README.md`.
+  Never change the decision of an accepted ADR: write a new ADR that supersedes it. Rules: `docs/adr/0001-record-decisions-as-adrs.md`.
 
 ## Swift rules
 

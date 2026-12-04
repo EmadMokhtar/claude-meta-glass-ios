@@ -12,7 +12,9 @@ Milestone 0 is done: the Xcode project definition, the app target, the `CMGKit` 
 
 Milestone 2 (audio path proof) has its code. The Home screen shows the current audio route and has a test that records 5 seconds and plays them back. The hardware check below is still open.
 
-The full plan is in [`docs/PLAN.md`](docs/PLAN.md). Differences from the plan are in [`docs/decisions.md`](docs/decisions.md).
+The full plan is in [`docs/PLAN.md`](docs/PLAN.md).
+Every decision, including each difference from the plan, is an ADR (architecture decision record) in [`docs/adr/`](docs/adr/README.md).
+The mapping from the plan's names to the names in the code is in [`docs/decisions.md`](docs/decisions.md).
 
 ## Requirements
 
@@ -125,7 +127,7 @@ claude-meta-glass-ios/
 │   └── Tests/               CMGCoreTests, CMGAudioTests
 ├── Config/                  Debug.xcconfig, Release.xcconfig, Secrets.example.xcconfig
 ├── scripts/                 simulator-id.sh
-├── docs/                    PLAN.md, decisions.md
+├── docs/                    PLAN.md, adr/ (decisions), decisions.md (name mapping)
 ├── Makefile
 ├── CLAUDE.md
 └── README.md

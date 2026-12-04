@@ -1,0 +1,25 @@
+# Architecture decision records
+
+An ADR (architecture decision record) is a short file that says what was decided and why.
+Every decision in this repository gets one; [0001](0001-record-decisions-as-adrs.md) explains the rules.
+To write a new ADR, copy [template.md](template.md) and use the next number.
+
+The mapping from the plan's working name "Lookout" to the names in the code is in [../decisions.md](../decisions.md).
+
+| ADR | Title | Status |
+| --- | --- | --- |
+| [0001](0001-record-decisions-as-adrs.md) | Record every decision as an ADR | Accepted |
+| [0002](0002-project-name-claude-meta-glass.md) | Name the project Claude Meta Glass | Accepted |
+| [0003](0003-short-cmg-module-prefix.md) | Use the short prefix CMG for Swift modules | Accepted |
+| [0004](0004-plan-copy-in-each-repository.md) | Keep a copy of the plan in each repository | Accepted |
+| [0005](0005-personal-values-in-secrets-xcconfig.md) | Read the team ID and bundle ID from Secrets.xcconfig | Accepted |
+| [0006](0006-makefile-and-simulator-script.md) | Add a Makefile and a simulator script | Accepted |
+| [0007](0007-register-meta-plugin-in-project-settings.md) | Register Meta's plugin in the project settings | Accepted |
+| [0008](0008-turn-state-in-milestone-0.md) | Add the TurnState type in Milestone 0 | Accepted |
+| [0009](0009-allow-bluetooth-hfp-option-name.md) | Use the option name allowBluetoothHFP | Accepted |
+| [0010](0010-cue-sounds-made-in-code.md) | Make the cue sounds in code | Accepted |
+| [0011](0011-cues-around-the-loopback-test.md) | Play the three cues around the record-and-play-back test | Accepted |
+| [0012](0012-mode-and-session-switches-on-home.md) | Add a mode switch and a session switch to the Home screen | Accepted |
+| [0013](0013-audio-test-stops-on-route-loss-or-interruption.md) | Stop the audio test when the device goes away or a call starts | Accepted |
+| [0014](0014-stop-engine-before-deactivating-session.md) | Stop the audio engine before the session is deactivated | Accepted |
+| [0015](0015-prefer-first-hfp-input.md) | Prefer the first Bluetooth HFP input | Accepted |
