@@ -60,5 +60,6 @@ schemes:
       targets:
         - package: CMGKit/CMGCoreTests
         - package: CMGKit/CMGAudioTests
+        - package: CMGKit/CMGGatewayTests
     archive:
       config: Release
