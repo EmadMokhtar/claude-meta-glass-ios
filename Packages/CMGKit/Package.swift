@@ -19,8 +19,9 @@ let package = Package(
         .target(name: "CMGCore"),
         // Audio session, route monitor and cue sounds.
         .target(name: "CMGAudio", dependencies: ["CMGCore"]),
-        // Speech to text and text to speech.
-        .target(name: "CMGSpeech", dependencies: ["CMGCore"]),
+        // Speech to text and text to speech. The transcriber reads the input tap of the
+        // shared audio engine in CMGAudio (ADR 0024).
+        .target(name: "CMGSpeech", dependencies: ["CMGCore", "CMGAudio"]),
         // Gateway client and SSE (server-sent events) parser.
         .target(name: "CMGGateway", dependencies: ["CMGCore"]),
         // One type per trigger source.
@@ -30,6 +31,7 @@ let package = Package(
         .testTarget(name: "CMGCoreTests", dependencies: ["CMGCore"]),
         .testTarget(name: "CMGAudioTests", dependencies: ["CMGAudio", "CMGCore"]),
         .testTarget(name: "CMGGatewayTests", dependencies: ["CMGGateway", "CMGCore"]),
+        .testTarget(name: "CMGSpeechTests", dependencies: ["CMGSpeech", "CMGCore"]),
     ],
     swiftLanguageModes: [.v6]
 )

@@ -61,5 +61,6 @@ schemes:
         - package: CMGKit/CMGCoreTests
         - package: CMGKit/CMGAudioTests
         - package: CMGKit/CMGGatewayTests
+        - package: CMGKit/CMGSpeechTests
     archive:
       config: Release
