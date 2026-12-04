@@ -17,34 +17,32 @@ public final class AudioSessionManager: AudioSessionManaging {
     }
 
     /// Each read returns a new stream with its own notification observers.
-    /// The observers end when the reader stops reading.
+    /// The observers are added while the stream is made, so no event is lost between
+    /// reading `events` and the first `next()`. They are removed when the reader stops.
     public var events: AsyncStream<AudioSessionEvent> {
         let session = session
         return AsyncStream { continuation in
-            let routeChanges = Task {
-                let notifications = NotificationCenter.default.notifications(
-                    named: AVAudioSession.routeChangeNotification,
-                    object: session
-                )
-                for await notification in notifications {
-                    let reason = AudioRouteChangeReason(userInfo: notification.userInfo)
-                    continuation.yield(.routeChanged(AudioRoute(session.currentRoute), reason: reason))
+            let center = NotificationCenter.default
+            let routeObserver = center.addObserver(
+                forName: AVAudioSession.routeChangeNotification,
+                object: session,
+                queue: nil
+            ) { notification in
+                let reason = AudioRouteChangeReason(userInfo: notification.userInfo)
+                continuation.yield(.routeChanged(AudioRoute(session.currentRoute), reason: reason))
+            }
+            let interruptionObserver = center.addObserver(
+                forName: AVAudioSession.interruptionNotification,
+                object: session,
+                queue: nil
+            ) { notification in
+                if let event = AudioSessionEvent.interruption(userInfo: notification.userInfo) {
+                    continuation.yield(event)
                 }
             }
-            let interruptions = Task {
-                let notifications = NotificationCenter.default.notifications(
-                    named: AVAudioSession.interruptionNotification,
-                    object: session
-                )
-                for await notification in notifications {
-                    if let event = AudioSessionEvent.interruption(userInfo: notification.userInfo) {
-                        continuation.yield(event)
-                    }
-                }
-            }
+            let observers = NotificationObservers([routeObserver, interruptionObserver])
             continuation.onTermination = { _ in
-                routeChanges.cancel()
-                interruptions.cancel()
+                observers.removeAll()
             }
         }
     }
@@ -88,6 +86,24 @@ public final class AudioSessionManager: AudioSessionManaging {
         } catch {
             // Not fatal: the session works with another microphone, and the Home screen shows which one.
             Self.logger.error("Preferring the Bluetooth HFP input failed: \(String(describing: error), privacy: .public)")
+        }
+    }
+}
+
+/// The observer tokens of one events stream.
+///
+/// `@unchecked Sendable`: the tokens never change after `init`, and `NotificationCenter`
+/// may remove observers from any thread.
+private final class NotificationObservers: @unchecked Sendable {
+    private let tokens: [any NSObjectProtocol]
+
+    init(_ tokens: [any NSObjectProtocol]) {
+        self.tokens = tokens
+    }
+
+    func removeAll() {
+        for token in tokens {
+            NotificationCenter.default.removeObserver(token)
         }
     }
 }

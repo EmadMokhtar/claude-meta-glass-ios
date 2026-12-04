@@ -89,8 +89,10 @@ public final class AudioCheck {
     /// Shows the current route, then follows route changes and interruptions
     /// until the calling task is cancelled. Start it once, for example in `.task`.
     public func observeSession() async {
+        // Subscribe first, so a change during the route read is not lost.
+        let events = session.events
         route = await session.currentRoute()
-        for await event in session.events {
+        for await event in events {
             handle(event)
         }
     }
