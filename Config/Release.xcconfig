@@ -1,0 +1,10 @@
+// Release build settings for the ClaudeMetaGlass app target.
+//
+// Values that belong to one person (Apple team ID, bundle ID) go in Secrets.xcconfig.
+// Git ignores Secrets.xcconfig. Create it from Secrets.example.xcconfig.
+// The include is last, so the values in Secrets.xcconfig replace the defaults below.
+
+CMG_DEVELOPMENT_TEAM =
+CMG_BUNDLE_ID = com.example.claudemetaglass
+
+#include? "Secrets.xcconfig"
