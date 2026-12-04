@@ -179,6 +179,15 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
         }
         await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                // A task cancelled before this point already ran `onCancel` on an idle player,
+                // so it must not start playing now. A player started on a stopped engine raises
+                // an Objective-C exception, which Swift cannot catch, so check the engine last.
+                // iOS can still stop the engine between this check and `play()`; the window is
+                // a few instructions on the main actor.
+                guard !Task.isCancelled, engine.isRunning else {
+                    continuation.resume()
+                    return
+                }
                 for buffer in buffers.dropLast() {
                     player.scheduleBuffer(buffer, completionHandler: nil)
                 }
