@@ -328,7 +328,7 @@ struct HTTPGatewayClientTests {
         #expect(result.events.map(\.kindForTest) == ["turn", "done"])
     }
 
-    // MARK: Limit of one message (R14)
+    // MARK: Limit of one message (ADR 0026, rule 4)
 
     @Test func failsWithInvalidResponseWhenOneMessageIsLargerThanTheLimit() async {
         let server = StubServer()
@@ -362,7 +362,7 @@ struct HTTPGatewayClientTests {
         #expect(result.events.count == 7)
     }
 
-    // MARK: Failures before the stream (R8)
+    // MARK: Failures before the stream (ADR 0026, rule 1)
 
     @Test(arguments: [
         (401, #"{"code":"unauthorized","message":"The gateway token is missing or wrong."}"#, GatewayError.Code.unauthorized),

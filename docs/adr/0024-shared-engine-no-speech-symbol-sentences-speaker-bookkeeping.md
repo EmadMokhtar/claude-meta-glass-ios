@@ -31,12 +31,12 @@ then plays the end cue and ends the turn, as after its own no-speech timer (ADR 
 and the coordinator speaks the transcriber failure. An error that arrives after `cancel()` is ignored: `cancel()` finishes the
 stream first.
 
-We will skip a sentence with no letter and no digit, in any script (ruling R11). It is not spoken, and a wait does not count it.
+We will skip a sentence with no letter and no digit, in any script. It is not spoken, and a wait does not count it.
 
 We will keep the speaker's bookkeeping in a pure type, `SpeakerBookkeeping`, with no Apple speech type in its API, and test it
-in a new test target, `CMGSpeechTests` (ruling R27). It holds the pending sentences by ID, a generation number that
+in a new test target, `CMGSpeechTests`. It holds the pending sentences by ID, a generation number that
 `stopNow()` raises, and the waits. A callback counts only for a sentence of the current generation that has not ended.
-The tests also cover the R11 rule and the error mapping. The thin wrappers around the real synthesiser and recogniser
+The tests also cover the rule for sentences of only symbols and the error mapping. The thin wrappers around the real synthesiser and recogniser
 stay without unit tests, as the plan says.
 
 ## Consequences

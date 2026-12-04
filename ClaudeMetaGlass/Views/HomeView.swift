@@ -93,7 +93,7 @@ struct HomeView: View {
             Text("Audio check")
                 .font(.title3.bold())
             AudioCheckSection(audio: audio)
-                // The audio check and a voice turn cannot share the microphone (ruling R28).
+                // The audio check and a voice turn cannot share the microphone (ADR 0028).
                 .disabled(coordinator.isBusy)
         }
     }

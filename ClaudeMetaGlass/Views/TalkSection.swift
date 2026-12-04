@@ -7,7 +7,7 @@ import SwiftUI
 struct TalkSection: View {
     let coordinator: TurnCoordinator
     /// The audio check. The talk button is off while it uses the microphone or holds the audio session,
-    /// because the two cannot share them (ruling R28).
+    /// because the two cannot share them (ADR 0028).
     let audio: AudioCheck
 
     var body: some View {

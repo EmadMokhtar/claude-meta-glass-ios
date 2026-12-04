@@ -3,7 +3,7 @@
 /// The recording of the audio check and the speech recogniser both tap the microphone input,
 /// and `AudioEngineController` has one engine. A second tap on the same bus raises an
 /// Objective-C exception, which Swift cannot catch, so the app would crash.
-/// This one shared flag lets the controller refuse the second tap with an error instead (ruling R29).
+/// This one shared flag lets the controller refuse the second tap with an error instead (ADR 0028).
 ///
 /// It knows the owner, not only "tapped yes or no", so `stopInputTap()` removes only the tap of
 /// the speech recogniser and never the tap of a running recording.

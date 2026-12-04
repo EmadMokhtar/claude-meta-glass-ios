@@ -1,7 +1,7 @@
 @testable import CMGAudio
 import Testing
 
-/// The rules for the one tap on input bus 0 (ruling R29). A second tap on the same bus crashes the app,
+/// The rules for the one tap on input bus 0 (ADR 0028). A second tap on the same bus crashes the app,
 /// so the recording and the speech recogniser must never hold it at the same time.
 struct InputBusTapTests {
     @Test func startsFree() {

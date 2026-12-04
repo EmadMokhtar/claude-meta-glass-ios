@@ -10,7 +10,7 @@ enum AudioEngineError: Error, Equatable, CustomStringConvertible {
     /// This many parts of the recording could not be copied, so the recording has gaps.
     case recordingHasGaps(Int)
     /// The microphone input has a tap already, from the recording or from speech recognition.
-    /// A second tap on the same bus would crash the app, so it is refused (ruling R29).
+    /// A second tap on the same bus would crash the app, so it is refused (ADR 0028).
     case inputInUse
 
     var description: String {
@@ -77,7 +77,7 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
     ///
     /// Throws `AudioEngineError.inputInUse` when another tap holds bus 0 already: the tap of speech
     /// recognition (`startInputTap(_:)`) or another recording. The two cannot run together, so the
-    /// audio check and a voice turn exclude each other (ruling R29). Nothing is changed in that case.
+    /// audio check and a voice turn exclude each other (ADR 0028). Nothing is changed in that case.
     public func record(for duration: Duration) async throws {
         try await retryingOnceIfEngineStopped {
             // Claim the bus first. Then a refused recording does not touch the engine or the other tap.
@@ -133,7 +133,7 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
     /// When iOS stops the engine because the route changed, the next step builds a new engine without the tap.
     ///
     /// Throws `AudioEngineError.inputInUse` when the recording (`record(for:)`) holds bus 0: the two cannot
-    /// run together, so the audio check and a voice turn exclude each other (ruling R29).
+    /// run together, so the audio check and a voice turn exclude each other (ADR 0028).
     /// The engine and the recording's tap stay as they were in that case.
     /// Throws `AudioEngineError.noInput` when the input has no sample rate or no channels, for example while
     /// the route changes. Then no tap is installed, and the bus is free.
