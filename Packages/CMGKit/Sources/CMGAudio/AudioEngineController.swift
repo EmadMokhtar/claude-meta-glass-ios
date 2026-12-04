@@ -135,12 +135,18 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
     /// Throws `AudioEngineError.inputInUse` when the recording (`record(for:)`) holds bus 0: the two cannot
     /// run together, so the audio check and a voice turn exclude each other (ruling R29).
     /// The engine and the recording's tap stay as they were in that case.
+    /// Throws `AudioEngineError.noInput` when the input has no sample rate or no channels, for example while
+    /// the route changes. Then no tap is installed, and the bus is free.
     public func startInputTap(_ consumer: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
         // Check first, so a refused tap does not rebuild the engine under the recording.
         try inputBusTap.checkAvailable(to: .recognition)
         let graph = try runningGraph()
         // A second tap on the same bus raises an Objective-C exception (a crash), so the old one goes first.
         stopInputTap()
+        // The engine may run from an earlier step, and the route may have changed since. While the route changes,
+        // the input can have no sample rate or no channels, and a tap with that format raises an Objective-C
+        // exception too. So the format is checked here, before the bus is claimed.
+        try Self.checkInputFormat(graph.engine.inputNode.outputFormat(forBus: 0))
         try inputBusTap.claim(.recognition)
         // Format nil: the tap uses the input's current format, which cannot mismatch the hardware.
         // 1 024 frames, as in Apple's speech sample: smaller buffers reach the recogniser sooner. iOS may use another size.
@@ -186,9 +192,7 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
     private func buildGraph(recordingFormat: AVAudioFormat?) throws -> Graph {
         let engine = AVAudioEngine()
         let inputFormat = engine.inputNode.outputFormat(forBus: 0)
-        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
-            throw AudioEngineError.noInput
-        }
+        try Self.checkInputFormat(inputFormat)
         guard let cueFormat = cueBuffers[.start]?.format else {
             throw AudioEngineError.cueUnavailable
         }
@@ -226,6 +230,15 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
             recordingFormat: playerFormat,
             configurationObserver: observer
         )
+    }
+
+    /// Throws `AudioEngineError.noInput` when the input format has no sample rate or no channels.
+    /// That is the format of a missing input, and of an input while the route changes. A tap or a
+    /// connection with it raises an Objective-C exception, which Swift cannot catch.
+    nonisolated static func checkInputFormat(_ format: AVAudioFormat) throws {
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            throw AudioEngineError.noInput
+        }
     }
 
     /// Plays the buffers one after the other and returns when the last one has played.
