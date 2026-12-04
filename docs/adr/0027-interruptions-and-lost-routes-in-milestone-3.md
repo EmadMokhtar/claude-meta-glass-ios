@@ -28,8 +28,10 @@ We will handle the last row of the state table in Milestone 3.
    and a cue that plays are cancelled.
 4. An interruption does not call `deactivate()`, because iOS has already deactivated the session. A lost route does call it,
    because the session is still active.
-5. Nothing is spoken after the stop, and no failure is set. The glasses may not play a sentence any more, and a phone
-   call has the audio.
+5. Nothing is spoken after the stop, and the stop sets no failure of its own. The glasses may not play a sentence any more,
+   and a phone call has the audio. This also holds for a sentence that was about to start: when the stop comes while iOS
+   starts the session, the sentence of a denied permission is not spoken. That failure was found before the stop, so it
+   stays on the screen.
 6. The state stays busy until the cleanup has ended. The turn task does the cleanup, as for every other end of a turn: it stops
    the engine, releases the session, and then goes to idle. So a new turn cannot start while the old one still releases the session.
 7. In idle, an event changes nothing. A turn that an event has stopped is not stopped a second time.

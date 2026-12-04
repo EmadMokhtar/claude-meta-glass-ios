@@ -397,7 +397,12 @@ public final class TurnCoordinator {
     }
 
     /// Speaks one sentence and returns when it has been spoken.
+    /// Does nothing when the turn was stopped: after a press of the button, an interruption or a lost route,
+    /// nothing more is spoken (ADR 0027). The stop can come while iOS starts the session, before this call.
     private func speak(_ sentence: String) async {
+        guard !Task.isCancelled else {
+            return
+        }
         speaker.enqueue(sentence)
         await speaker.waitUntilFinished()
     }

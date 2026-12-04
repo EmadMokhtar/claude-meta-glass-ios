@@ -138,6 +138,28 @@ struct TurnCoordinatorInterruptionTests {
         #expect(log.entries == Self.askCalls)
     }
 
+    @Test func anInterruptionWhileTheSessionStartsSpeaksNoDeniedPermission() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        microphone.granted = false
+        let gate = Gate()
+        session.activationGate = gate
+        coordinator.trigger()
+        await waitUntil { gate.isWaiting }
+
+        session.send(.interruptionBegan)
+        // The stop stops the speaker first, so this entry shows that the event was handled.
+        await waitUntil { log.entries.contains("speaker.stop") }
+        gate.open()
+
+        await waitUntil { coordinator.state == .idle }
+        // A phone call has the audio, so the sentence of the denied permission is not spoken (ADR 0027).
+        #expect(log.entries == ["permission", "activate(default)", "speaker.stop", "cue.stop"])
+        #expect(speaker.sentences.isEmpty)
+        // The permission was denied before the interruption, so its failure stays on the screen.
+        #expect(coordinator.failure == .microphoneDenied)
+    }
+
     @Test func anInterruptionStopsAnErrorSentenceAtOnce() async {
         let observer = observe()
         defer { observer.cancel() }

@@ -336,6 +336,23 @@ struct TurnCoordinatorListeningTests {
         #expect(log.entries == ["permission", "speech-permission", "activate(default)", "speaker.stop", "cue.stop", "deactivate"])
     }
 
+    @Test func triggerWhileTheSessionStartsSpeaksNoDeniedPermission() async {
+        microphone.granted = false
+        let gate = Gate()
+        session.activationGate = gate
+        coordinator.trigger()
+        await waitUntil { gate.isWaiting }
+
+        coordinator.trigger()
+        gate.open()
+
+        await waitUntil { coordinator.state == .idle }
+        // The user stopped the turn, so the sentence of the denied permission is not spoken.
+        #expect(log.entries == ["permission", "activate(default)", "speaker.stop", "cue.stop", "deactivate"])
+        #expect(speaker.sentences.isEmpty)
+        #expect(coordinator.failure == .microphoneDenied)
+    }
+
     @Test func triggerStopsAFailureSentenceAtOnce() async {
         microphone.granted = false
         let gate = Gate()
