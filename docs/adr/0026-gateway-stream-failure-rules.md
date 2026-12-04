@@ -23,10 +23,15 @@ We will use these rules in `HTTPGatewayClient`:
    - A response that is not HTTP: `invalid_response`.
    - A status other than 200: the `code` and `message` from the JSON body of the answer. When the body has none,
      401 gives `unauthorized` and every other status gives `invalid_response`. The client reads at most 64 KiB of the body.
-   - `URLError.timedOut` gives `timeout`. Every other `URLError` gives `unreachable`. Any other error gives `unknown`.
+   - The turn request waits at most 20 seconds for its next bytes (its `timeoutInterval`). URLSession starts this wait
+     again with every byte that arrives. `URLError.timedOut` before the response headers gives `unreachable`: the
+     gateway sends its headers at once, so a gateway that sends none in 20 seconds cannot be reached. The user hears
+     "I can't reach the gateway."
+   - Every other `URLError` gives `unreachable`. Any other error gives `unknown`.
    - `URLError.cancelled` is not a gateway failure: the stream throws `CancellationError`.
 
-   The same mapping applies to a request that fails later, in the middle of the body.
+   The same mapping applies to a request that fails later, in the middle of the body, with one difference:
+   `URLError.timedOut` in the body gives `timeout`. The gateway was reached, and then sent nothing for 20 seconds.
 2. **An SSE `error` event becomes `.failed(GatewayError)`, and then the stream ends.** It is not thrown. The gateway
    answered, so the connection worked, and the turn failed. The client stops reading after `.failed`, as after `.done`.
    A code that this app does not know becomes `unknown`.
@@ -57,9 +62,17 @@ A cancelled reading task is not a failure: it is barge-in or a stopped turn.
   a quiet stream. Comment lines are not messages, so they count toward the limit, but 1 MiB of them would take far longer
   than a turn. Tests use a small limit.
 - Barge-in needs a task to cancel, so the stream is always read inside a task that the coordinator owns.
+- The talk button is off while the app thinks ([ADR 0022](0022-trigger-while-thinking.md)). With the 20-second limit, a
+  gateway host that never answers, for example a sleeping Mac or a Wi-Fi that loses the packets, keeps the user waiting
+  about 20 seconds in silence, not a minute.
+- The 20-second limit is above the gateway's 15-second comment interval, so a quiet stream that works is never cut.
+  If the gateway sends its comment line less often, or sends its headers only after the call to Claude, this limit must change too.
 - We did not choose these alternatives:
   - Treat a stream that ends without `done` as finished. A cut connection would then look like a good answer.
   - Throw for an `error` event too. The gateway did answer, and the event keeps its own code and message.
+  - Keep the default time-out of 60 seconds. The user would wait a minute in silence before the error sentence.
+  - Map every time-out to `timeout`. Its sentence, "The gateway took too long to answer.", says that the gateway was
+    slow, but before the headers the gateway was not reached at all.
   - Stop the request with `break`. It does not cancel the request while the stream is held, and the events would be
     buffered without a limit.
   - No limit for a message. A broken gateway could fill the memory of the phone.

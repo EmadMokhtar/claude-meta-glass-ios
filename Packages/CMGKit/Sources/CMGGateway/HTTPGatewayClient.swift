@@ -10,6 +10,8 @@ import Foundation
 ///   but the connection worked, so this is not a thrown error.
 /// - The request fails before any event (no configuration, no connection, a status other than 200):
 ///   the stream throws a `GatewayError`. A cancelled request throws `CancellationError`.
+/// - No bytes come for 20 seconds: before the headers, the stream throws `GatewayError(.unreachable)`;
+///   in the body, it throws `GatewayError(.timeout)` (ADR 0026).
 /// - The body ends without `done` or `error`, or the gateway sends bad data: the stream throws
 ///   `GatewayError(.invalidResponse)`. A cut connection must not look like a finished answer.
 ///
@@ -30,6 +32,11 @@ public final class HTTPGatewayClient: GatewayClient {
     private static let maxErrorBodyBytes = 64 * 1024
     /// The time `checkHealth()` waits for an answer, in seconds.
     private static let healthTimeout: TimeInterval = 5
+    /// The time a turn request waits for its next bytes, in seconds (ADR 0026). URLSession starts this wait again
+    /// with every byte that arrives. The gateway sends its headers at once and a comment line every 15 seconds,
+    /// so a working gateway never reaches it. The default of 60 seconds would keep the user waiting, because
+    /// the talk button is off while the app thinks (ADR 0022).
+    private static let turnTimeout: TimeInterval = 20
 
     private let configuration: @Sendable () -> GatewayConfiguration?
     private let session: URLSession
@@ -117,7 +124,17 @@ public final class HTTPGatewayClient: GatewayClient {
             throw GatewayError(code: .notConfigured, message: "The gateway address or token is not set.")
         }
         let urlRequest = try Self.makeTurnRequest(request, configuration: configuration)
-        let (bytes, response) = try await session.bytes(for: urlRequest)
+        let (bytes, response): (URLSession.AsyncBytes, URLResponse)
+        do {
+            (bytes, response) = try await session.bytes(for: urlRequest)
+        } catch let error as URLError where error.code == .timedOut {
+            // No headers came in time. The gateway sends them at once, so it was not reached: for example
+            // the Mac sleeps, or the Wi-Fi loses the packets. A time-out later, in the body, stays `timeout`.
+            throw GatewayError(
+                code: .unreachable,
+                message: "The gateway did not answer within \(Int(Self.turnTimeout)) seconds."
+            )
+        }
         // Whatever ends the work, the request is cancelled, so the connection does not stay open.
         defer { bytes.task.cancel() }
         guard let httpResponse = response as? HTTPURLResponse else {
@@ -133,7 +150,10 @@ public final class HTTPGatewayClient: GatewayClient {
         _ request: TurnRequest,
         configuration: GatewayConfiguration
     ) throws -> URLRequest {
-        var urlRequest = URLRequest(url: configuration.baseURL.appending(path: "v1/turns"))
+        var urlRequest = URLRequest(
+            url: configuration.baseURL.appending(path: "v1/turns"),
+            timeoutInterval: turnTimeout
+        )
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("Bearer \(configuration.token)", forHTTPHeaderField: "Authorization")
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -249,7 +269,8 @@ public final class HTTPGatewayClient: GatewayClient {
             case .cancelled:
                 return CancellationError()
             case .timedOut:
-                return GatewayError(code: .timeout, message: "The gateway did not answer in time.")
+                // `run` maps a time-out before the headers to `unreachable`. One that reaches this point came in the body.
+                return GatewayError(code: .timeout, message: "The gateway stopped sending in the middle of the answer.")
             default:
                 return GatewayError(
                     code: .unreachable,

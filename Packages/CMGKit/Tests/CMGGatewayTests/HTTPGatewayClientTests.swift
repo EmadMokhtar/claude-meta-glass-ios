@@ -120,6 +120,19 @@ struct HTTPGatewayClientTests {
         ])
     }
 
+    @Test func waitsAt20SecondsForTheNextBytesOfATurn() async throws {
+        let server = StubServer()
+        answerTurns(server, StubResponse(chunks: [turnMessage, doneMessage]))
+
+        _ = await collect(makeClient(server).startTurn(request))
+
+        // The default is 60 seconds. The talk button is off while the app thinks (ADR 0022), so a gateway that never
+        // answers must not keep the user waiting that long. The gateway sends its headers at once and a comment every
+        // 15 seconds, so a working gateway never reaches 20 seconds without a byte (ADR 0026).
+        let sent = try #require(server.requests.first)
+        #expect(sent.timeout == 20)
+    }
+
     @Test func addsThePathToTheAddressPathOfAReverseProxy() async throws {
         let server = StubServer()
         server.answer("/gw/v1/turns", with: .response(StubResponse(chunks: [turnMessage, doneMessage])))
@@ -401,7 +414,8 @@ struct HTTPGatewayClientTests {
         (.notConnectedToInternet, .unreachable),
         (.cannotFindHost, .unreachable),
         (.networkConnectionLost, .unreachable),
-        (.timedOut, .timeout),
+        // No headers came in time. The gateway sends them at once, so the host cannot be reached (ADR 0026).
+        (.timedOut, .unreachable),
     ])
     func mapsAConnectionErrorToAGatewayError(urlCode: URLError.Code, code: GatewayError.Code) async {
         let server = StubServer()
@@ -426,6 +440,20 @@ struct HTTPGatewayClientTests {
         // URLSession can report the error before the client has read the bytes that came with it,
         // so the test does not check which events arrived before the error.
         #expect(result.gatewayError?.code == .unreachable)
+    }
+
+    @Test func mapsATimeoutInTheMiddleOfTheStreamToTimeout() async {
+        let server = StubServer()
+        answerTurns(server, StubResponse(
+            chunks: [StubResponse.padding, turnMessage],
+            ending: .fail(.timedOut)
+        ))
+
+        let result = await collect(makeClient(server).startTurn(request))
+
+        // The padding makes `bytes(for:)` return, so the headers came and the time ran out while the body was read.
+        // The gateway answered, so it can be reached: it was too slow.
+        #expect(result.gatewayError?.code == .timeout)
     }
 
     @Test func mapsACancelledRequestToCancellationError() async {
