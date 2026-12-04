@@ -74,7 +74,7 @@ struct TalkSection: View {
         }
     }
 
-    /// The times of the last answer that was spoken. They stay while a follow-up question runs.
+    /// The times of the last answer that was spoken. They stay while a follow-up question runs (ADR 0030).
     private var timeValues: some View {
         let timings = coordinator.lastAnswerTimings
         return VStack(alignment: .leading, spacing: 8) {
@@ -83,7 +83,9 @@ struct TalkSection: View {
             timeRow("Speech", timings?.endOfSpeech)
             timeRow("End of speech → first text", timings?.speechToFirstText)
             timeRow("First text → first sound", timings?.firstTextToFirstSound)
-            timeRow("End of speech → first sound", timings?.speechToFirstSound, note: "target under 3 s")
+            // The end of speech is stamped after the 1.2 s silence wait, so the row leaves that wait out.
+            // The plan's 3 s total counts it, so the row's target is 3 s minus 1.2 s (ADR 0030).
+            timeRow("End of speech → first sound", timings?.speechToFirstSound, note: "target under 1.8 s")
         }
     }
 

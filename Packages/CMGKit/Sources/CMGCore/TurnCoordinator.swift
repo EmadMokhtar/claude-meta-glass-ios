@@ -44,7 +44,7 @@ public final class TurnCoordinator {
     /// The times of the current question. Nil before the first turn.
     public private(set) var timings: TurnTimings?
     /// The times of the last answer that was spoken. They stay while a follow-up question records new
-    /// `timings`, so the Home screen can still show them.
+    /// `timings`, so the Home screen can still show them (ADR 0030).
     ///
     /// Set when an answer ends: spoken to the end, stopped by barge-in, or stopped by an interruption or
     /// a lost route. An answer that failed, or that ended before its first sentence, does not change it.
@@ -530,7 +530,8 @@ public final class TurnCoordinator {
         return nil
     }
 
-    /// Makes the transcript the question, and records the end of speech.
+    /// Makes the transcript the question, and records the end of speech. After silence, this runs when the
+    /// 1.2 s silence wait has ended, so the stamp comes about 1.2 s after the last words (ADR 0030).
     private func endOfSpeech() -> ListeningOutcome {
         let question = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty else {

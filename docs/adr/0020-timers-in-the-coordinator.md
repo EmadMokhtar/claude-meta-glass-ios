@@ -54,8 +54,10 @@ When iOS refuses to deactivate the session, the session stays active until the n
 - The system transcriber in `CMGSpeech` stays small: it sends the recogniser's results and nothing else.
 - The plan says the silence and longest-sentence values are settings. `ListeningLimits` is a parameter of the
   coordinator, so a later Settings screen can pass other values. Milestone 3 uses the plan's values.
-- The end-of-speech time on the Home screen is the moment the text becomes final. After silence, it includes the 1.2 s
-  wait, so "end of speech to first sound" counts the time the user really waits.
+- The end-of-speech time on the Home screen is the moment the text becomes final. After silence, that is the end of the
+  1.2 s wait. So "end of speech to first sound" does not count that wait: the user waits about 1.2 s longer than the row
+  shows. The screen compares the row with 1.8 s, the plan's 3 s total minus the 1.2 s wait
+  ([ADR 0030](0030-times-on-screen.md)).
 - The timers and the transcriber run on the main actor, together with the coordinator. A partial text arrives on the
   main actor after a short hop, which adds no delay that matters next to 1.2 s.
 - We did not choose these alternatives:

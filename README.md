@@ -224,12 +224,12 @@ Keychain items stay on the phone when you delete the app. If you delete the app 
 15. Press "Talk", ask a short question, and wait until the answer has been spoken.
 16. Look at "Time of the last answer" under the answer.
     - Expected: four rows with seconds, for example `1.84 s`:
-      - "Speech": from the start of listening to the moment the app treated your question as final.
-      - "End of speech → first text": the wait for the gateway. Plan target: under 1.0 s.
+      - "Speech": from the press of "Talk" to the moment the app treated your question as final. For a follow-up question it counts from the end of the last answer. It includes the start sound.
+      - "End of speech → first text": the wait for the gateway. It includes the confirm sound, which plays before the question is sent. Plan target: under 1.0 s.
       - "First text → first sound": the time until the voice starts. Plan target: under 0.8 s.
-      - "End of speech → first sound": the plan target is under 3 s, and the screen says so under the row.
-    - When you stop speaking, the app waits 1.2 s of silence before it treats the question as final. The rows count from after that wait. So the delay that you feel is about 1.2 s longer than the last row.
-    - The values stay on the screen after the turn ends. The next answer replaces them.
+      - "End of speech → first sound": target under 1.8 s — the plan's 3 s total minus the 1.2 s silence wait. The screen says so under the row.
+    - When you stop speaking, the app waits 1.2 s of silence before it treats the question as final. The rows count from after that wait. So the delay that you feel is about 1.2 s longer than the last row, and the plan's 3 s total is met when the last row is under 1.8 s ([ADR 0030](docs/adr/0030-times-on-screen.md)).
+    - The values stay on the screen after the turn ends. The next spoken answer replaces them. An answer that fails, or that has no sentence, leaves the values of the last spoken answer.
 17. Do steps 15 and 16 two more times. Write down the four values of each of the three answers.
 
 ### C. Failures
@@ -282,7 +282,7 @@ Milestone 3 is done when the steps for these points pass, and the time is writte
 - A follow-up question works without pressing again (step 11).
 - "Interrupt" stops the voice at once (step 12).
 - With the network off (and with the gateway stopped), you hear a short error sentence: "I can't reach the gateway." (steps 27 and 24), at once or after at most about 20 seconds.
-- The time from end of speech to first sound is measured, with a target under 3 s (steps 15 to 17).
+- The time from end of speech to first sound is measured, with a target under 1.8 s — the plan's 3 s total minus the 1.2 s silence wait (steps 15 to 17).
 
 In the iOS Simulator, the audio engine can stop the app with an audio-service timeout when the audio service of the Mac is stuck. This happened on 4 December 2026, also with the Milestone 2 build, so it is not a bug of the app. Restarting the audio service (`sudo killall coreaudiod` stops it, and macOS starts it again) or restarting the Mac should fix it.
 
@@ -298,7 +298,7 @@ Test hardware, as reported by the owner: Ray-Ban Meta Wayfarer, model RW4012, Ge
 | Folding and unfolding the glasses changes the route on the Home screen | 2 | Yes (2026-12-04): the audio moves between the glasses and the iPhone. |
 | The recording plays back in the glasses | 2 | Yes (2026-12-04), in `.default` mode. |
 | Audio mode: which gives better recognition with the glasses microphone, `.default` or `.voiceChat` | 2 | `.default` (2026-12-04). Playback test, three runs each: `.default` played back fully 3 of 3 times. `.voiceChat` played back fully once, once with the first half cut off, and once with no sound. `.voiceChat` ran without voice processing in the audio engine, so it was not a full test. Re-test after the engine fix ([ADR 0017](docs/adr/0017-rebuild-engine-and-retry-once.md)), same day: `.default` 3 of 3, `.voiceChat` 2 of 3. Recognition quality itself is compared in Milestone 3. See [ADR 0016](docs/adr/0016-default-audio-mode.md). |
-| Time from the end of speech to the first sound of the answer (target under 3 s). Write the four time values of three answers here. | 3 | Not tested yet |
+| Time from the end of speech to the first sound of the answer (target under 1.8 s — the plan's 3 s total minus the 1.2 s silence wait). Write the four time values of three answers here. | 3 | Not tested yet |
 | A follow-up question works without pressing Talk again (start sound, then speak within 6 s) | 3 | Not tested yet |
 | "Interrupt" during the answer stops the voice at once, and the app listens again | 3 | Not tested yet |
 | With the network off (Wi-Fi and mobile data off), the app says "I can't reach the gateway.", at once or after at most about 20 seconds. Write down how long the wait was. | 3 | Not tested yet |

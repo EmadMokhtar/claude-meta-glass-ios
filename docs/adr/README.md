@@ -37,4 +37,5 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0027](0027-interruptions-and-lost-routes-in-milestone-3.md) | Interruptions and lost routes stop the turn in Milestone 3 | Accepted |
 | [0028](0028-input-bus-ownership.md) | One owner at a time for the microphone input of the audio engine | Accepted |
 | [0029](0029-default-speech-language.md) | The default speech language is the device language with its region | Accepted |
+| [0030](0030-times-on-screen.md) | The times on the Home screen | Accepted |
 | [0031](0031-keep-the-screen-awake-during-a-turn.md) | Keep the screen awake during a turn | Accepted |

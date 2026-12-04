@@ -3,14 +3,16 @@
 /// Milestone 3 shows them on the Home screen, to check the latency goal of the plan.
 /// A value is nil until the question has reached that point.
 public struct TurnTimings: Sendable, Equatable {
-    /// When the user stopped speaking.
+    /// When the question became final: after silence, when the 1.2 s silence wait ended (ADR 0030).
+    /// The user stopped speaking about 1.2 s earlier.
     public var endOfSpeech: Duration?
     /// When the first text of the answer arrived.
     public var firstText: Duration?
     /// When the first sentence of the answer started to play.
     public var firstSound: Duration?
 
-    /// The wait the user feels: from the end of the question to the first sound of the answer.
+    /// From the moment the question became final to the first sound of the answer. After silence, the wait
+    /// the user feels is about 1.2 s longer, because the silence wait comes first (ADR 0030).
     /// It is nil until both times are known.
     public var speechToFirstSound: Duration? {
         guard let endOfSpeech, let firstSound else {
