@@ -28,7 +28,7 @@ struct HomeView: View {
             VStack(spacing: 20) {
                 header
                 gatewayLine
-                TalkSection(coordinator: coordinator, isAudioCheckBusy: audio.isBusy)
+                TalkSection(coordinator: coordinator, audio: audio)
                 audioCheck
             }
             .padding()

@@ -6,12 +6,18 @@ import SwiftUI
 /// See "Screens" and "Milestone 3: Voice loop" in docs/PLAN.md.
 struct TalkSection: View {
     let coordinator: TurnCoordinator
-    /// True while the audio check runs. The talk button is off then, because the two cannot share the microphone (ruling R28).
-    let isAudioCheckBusy: Bool
+    /// The audio check. The talk button is off while it uses the microphone or holds the audio session,
+    /// because the two cannot share them (ruling R28).
+    let audio: AudioCheck
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             talkButton
+            if let hint = audioCheckHint {
+                Text(hint)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             textBlock("You said", coordinator.transcript, placeholder: "Your words appear here.")
             textBlock("Answer", coordinator.answer, placeholder: "The answer appears here.")
             if let failure = coordinator.failure {
@@ -37,7 +43,24 @@ struct TalkSection: View {
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
         // While the app thinks, the press does nothing (ADR 0022), so the button says so.
-        .disabled(coordinator.state.ignoresTalkButton || isAudioCheckBusy)
+        .disabled(coordinator.state.ignoresTalkButton || isAudioCheckInUse)
+    }
+
+    /// True while a test runs or the session changes (`audio.isBusy`), and also while the user holds the session.
+    /// A turn would end by releasing that session, and the audio check would still show it as held.
+    private var isAudioCheckInUse: Bool {
+        audio.isBusy || audio.isSessionActive
+    }
+
+    /// Tells why the audio check keeps the talk button off, or nil.
+    private var audioCheckHint: String? {
+        if audio.isBusy {
+            return "The audio check is running. Wait until it has finished."
+        }
+        if audio.isSessionActive {
+            return "Turn off \"Keep the audio session active\" to talk."
+        }
+        return nil
     }
 
     private func textBlock(_ title: String, _ text: String, placeholder: String) -> some View {
