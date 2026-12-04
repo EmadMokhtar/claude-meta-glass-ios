@@ -88,11 +88,12 @@ public final class AudioCheck {
     /// Plays the start cue, records for the record duration, plays the confirm cue,
     /// plays the recording back and plays the end cue. Does nothing while a test runs.
     public func runLoopbackTest() async {
-        guard !phase.isRunning else {
+        guard !phase.isRunning, testTask == nil else {
             return
         }
         phase = .starting
         stopReason = nil
+        // The task body starts only after this method suspends, so `testTask` is set first.
         let task = Task { await performLoopbackTest() }
         testTask = task
         await withTaskCancellationHandler {
@@ -100,7 +101,6 @@ public final class AudioCheck {
         } onCancel: {
             task.cancel()
         }
-        testTask = nil
     }
 
     /// Holds the session active, or releases it. Does nothing while a test runs.
@@ -137,34 +137,43 @@ public final class AudioCheck {
         }
     }
 
+    /// Runs the test and its cleanup. The phase stays "running" until the cleanup has ended,
+    /// so no other action can start while the engine stops and the session is deactivated.
     private func performLoopbackTest() async {
+        let outcome = await runStepsAndCleanUp()
+        testTask = nil
+        phase = outcome
+    }
+
+    /// Returns the final phase of the test.
+    private func runStepsAndCleanUp() async -> AudioCheckPhase {
         guard await permission.request() else {
-            phase = .failed(.microphoneDenied)
-            return
+            return .failed(.microphoneDenied)
         }
         let ownsSession = !isSessionActive
         if ownsSession {
             do {
                 route = try await session.activate(mode: mode)
             } catch {
-                phase = .failed(.sessionFailed(String(describing: error)))
-                return
+                return .failed(.sessionFailed(String(describing: error)))
             }
         }
 
+        let outcome: AudioCheckPhase
         do {
             try await recordAndPlayBack()
-            phase = .finished
+            outcome = .finished
         } catch is CancellationError {
-            phase = .failed(stopReason ?? .interrupted)
+            outcome = .failed(stopReason ?? .interrupted)
         } catch {
-            phase = .failed(stopReason ?? .audioFailed(String(describing: error)))
+            outcome = .failed(stopReason ?? .audioFailed(String(describing: error)))
         }
 
         loopback.stop()
         if ownsSession {
             await session.deactivate()
         }
+        return outcome
     }
 
     private func recordAndPlayBack() async throws {

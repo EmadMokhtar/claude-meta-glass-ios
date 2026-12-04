@@ -15,6 +15,25 @@ struct FakeAudioError: Error, Equatable {
     let message: String
 }
 
+/// Holds a fake call until the test opens it, like a slow system call.
+/// It lets a test act while the code under test waits.
+@MainActor
+final class Gate {
+    private var continuation: CheckedContinuation<Void, Never>?
+    private(set) var isWaiting = false
+
+    func wait() async {
+        isWaiting = true
+        await withCheckedContinuation { continuation = $0 }
+        isWaiting = false
+    }
+
+    func open() {
+        continuation?.resume()
+        continuation = nil
+    }
+}
+
 @MainActor
 final class FakeAudioSession: AudioSessionManaging {
     nonisolated let events: AsyncStream<AudioSessionEvent>
@@ -24,6 +43,10 @@ final class FakeAudioSession: AudioSessionManaging {
     var routeAfterActivation: AudioRoute
     var routeNow: AudioRoute = .none
     var activationError: FakeAudioError?
+    /// When set, `activate(mode:)` waits at this gate after logging the call.
+    var activationGate: Gate?
+    /// When set, `deactivate()` waits at this gate after logging the call.
+    var deactivationGate: Gate?
 
     init(log: CallLog, routeAfterActivation: AudioRoute) {
         (events, continuation) = AsyncStream.makeStream(of: AudioSessionEvent.self)
@@ -41,6 +64,9 @@ final class FakeAudioSession: AudioSessionManaging {
 
     func activate(mode: AudioSessionMode) async throws -> AudioRoute {
         log.append("activate(\(mode.rawValue))")
+        if let activationGate {
+            await activationGate.wait()
+        }
         if let activationError {
             throw activationError
         }
@@ -49,6 +75,9 @@ final class FakeAudioSession: AudioSessionManaging {
 
     func deactivate() async {
         log.append("deactivate")
+        if let deactivationGate {
+            await deactivationGate.wait()
+        }
     }
 }
 

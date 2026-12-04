@@ -112,6 +112,48 @@ struct AudioCheckTests {
         await first.value
     }
 
+    // MARK: Cleanup
+
+    @Test func testStaysRunningUntilTheSessionIsDeactivated() async {
+        let gate = Gate()
+        session.deactivationGate = gate
+        let test = Task { await check.runLoopbackTest() }
+        await waitUntil { gate.isWaiting }
+
+        #expect(check.phase.isRunning)
+
+        gate.open()
+        await test.value
+        #expect(check.phase == .finished)
+    }
+
+    @Test func newTestDuringCleanupIsIgnored() async {
+        let gate = Gate()
+        session.deactivationGate = gate
+        let test = Task { await check.runLoopbackTest() }
+        await waitUntil { gate.isWaiting }
+
+        await check.runLoopbackTest()
+
+        #expect(log.entries.filter { $0 == "permission" }.count == 1)
+        gate.open()
+        await test.value
+    }
+
+    @Test func holdDuringCleanupIsIgnored() async {
+        let gate = Gate()
+        session.deactivationGate = gate
+        let test = Task { await check.runLoopbackTest() }
+        await waitUntil { gate.isWaiting }
+
+        await check.setSessionActive(true)
+
+        #expect(log.entries.filter { $0.hasPrefix("activate") }.count == 1)
+        gate.open()
+        await test.value
+        #expect(!check.isSessionActive)
+    }
+
     // MARK: Session events
 
     @Test func observingStartsWithTheCurrentRoute() async {
