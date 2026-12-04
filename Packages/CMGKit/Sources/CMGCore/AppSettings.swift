@@ -22,12 +22,17 @@ public final class SettingsStore: @unchecked Sendable {
         static let localeIdentifier = "cmg.localeIdentifier"
     }
 
-    // UserDefaults is thread-safe, but this SDK does not mark it Sendable. This is the only stored property.
+    // UserDefaults is thread-safe, but this SDK does not mark it Sendable. `Locale` is Sendable.
     private let defaults: UserDefaults
+    private let deviceLocale: Locale
 
     /// Creates a store on top of `defaults`. The app passes `.standard`. Tests pass a private suite.
-    public init(defaults: UserDefaults) {
+    ///
+    /// - Parameter deviceLocale: The locale of the device. It gives the language that `localeIdentifier` starts with.
+    ///   Tests pass a fixed locale.
+    public init(defaults: UserDefaults, deviceLocale: Locale = .current) {
         self.defaults = defaults
+        self.deviceLocale = deviceLocale
     }
 
     /// The gateway address as the user typed it, for example `192.168.1.5:8080`. It is empty until the user sets it.
@@ -38,10 +43,34 @@ public final class SettingsStore: @unchecked Sendable {
     }
 
     /// The language of speech, as a BCP 47 identifier (a language tag such as `en-US`).
-    /// It starts as the language of the device.
+    ///
+    /// Until the user chooses a language, it is the language of the device, written as the language code
+    /// and the region of the language, joined with `-`. Rules:
+    /// - The region setting of the device is ignored. A device set to English with the region Netherlands has the
+    ///   locale `en-US-u-rg-nlzzzz`. The `-u-rg-` part changes formats such as dates, not the language, and the
+    ///   speech recogniser does not list it. The language gives `en-US`.
+    /// - The script is dropped: `zh-Hans-CN` gives `zh-CN`.
+    /// - A language with no region gives the language code alone: `en` gives `en`.
+    /// - A locale with no language gives `en-US`.
+    ///
+    /// A language that the user has chosen is kept as it is.
     public var localeIdentifier: String {
-        get { defaults.string(forKey: Key.localeIdentifier) ?? Locale.current.identifier(.bcp47) }
+        get { defaults.string(forKey: Key.localeIdentifier) ?? Self.languageIdentifier(of: deviceLocale) }
         set { defaults.set(newValue, forKey: Key.localeIdentifier) }
+    }
+
+    /// The language used when the device locale has no language.
+    private static let fallbackLocaleIdentifier = "en-US"
+
+    private static func languageIdentifier(of locale: Locale) -> String {
+        // `Locale.Language.region` is the region of the language (US in `en-US`), not the `rg` override.
+        guard let code = locale.language.languageCode?.identifier else {
+            return fallbackLocaleIdentifier
+        }
+        guard let region = locale.language.region?.identifier else {
+            return code
+        }
+        return "\(code)-\(region)"
     }
 }
 

@@ -20,9 +20,55 @@ struct SettingsStoreTests {
         }
     }
 
-    @Test func localeIdentifierDefaultsToTheDeviceLocaleInBCP47Form() {
+    // MARK: The default language
+
+    /// The default language for a device locale, with nothing saved.
+    private func defaultLanguage(of deviceLocale: Locale) -> String {
+        var identifier = ""
         withDefaults { defaults in
-            #expect(SettingsStore(defaults: defaults).localeIdentifier == Locale.current.identifier(.bcp47))
+            identifier = SettingsStore(defaults: defaults, deviceLocale: deviceLocale).localeIdentifier
+        }
+        return identifier
+    }
+
+    @Test func theDefaultLanguageIsTheLanguageAndRegionOfTheDevice() {
+        #expect(defaultLanguage(of: Locale(identifier: "en_US")) == "en-US")
+        #expect(defaultLanguage(of: Locale(identifier: "ar_EG")) == "ar-EG")
+    }
+
+    @Test func theDefaultLanguageIgnoresTheRegionOverrideOfTheDevice() {
+        // "-u-rg-" (the region setting of the device) changes formats like dates, not the language.
+        // The recogniser lists `en-US`, and does not list `en-US-u-rg-nlzzzz`.
+        #expect(defaultLanguage(of: Locale(identifier: "en_US@rg=nlzzzz")) == "en-US")
+        #expect(defaultLanguage(of: Locale(identifier: "en-US-u-rg-nlzzzz")) == "en-US")
+    }
+
+    @Test func theDefaultLanguageDropsTheScript() {
+        #expect(defaultLanguage(of: Locale(identifier: "zh_Hans_CN")) == "zh-CN")
+        #expect(defaultLanguage(of: Locale(identifier: "zh_Hant_TW")) == "zh-TW")
+    }
+
+    @Test func aDeviceLanguageWithNoRegionGivesTheLanguageAlone() {
+        #expect(defaultLanguage(of: Locale(identifier: "en")) == "en")
+    }
+
+    @Test func aDeviceLocaleWithNoLanguageGivesEnglishUS() {
+        #expect(defaultLanguage(of: Locale(identifier: "")) == "en-US")
+    }
+
+    @Test func aLanguageThatTheUserChoseWinsOverTheDevice() {
+        withDefaults { defaults in
+            let chosen = SettingsStore(defaults: defaults, deviceLocale: Locale(identifier: "en_US"))
+            chosen.localeIdentifier = "de-DE"
+            let later = SettingsStore(defaults: defaults, deviceLocale: Locale(identifier: "ar_EG"))
+            #expect(later.localeIdentifier == "de-DE")
+        }
+    }
+
+    @Test func theDefaultLanguageFollowsTheDeviceLocaleOfTheStore() {
+        withDefaults { defaults in
+            #expect(SettingsStore(defaults: defaults, deviceLocale: Locale(identifier: "fr_FR")).localeIdentifier == "fr-FR")
+            #expect(SettingsStore(defaults: defaults, deviceLocale: Locale(identifier: "es_ES")).localeIdentifier == "es-ES")
         }
     }
 
