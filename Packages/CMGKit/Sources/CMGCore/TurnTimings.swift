@@ -19,6 +19,24 @@ public struct TurnTimings: Sendable, Equatable {
         return firstSound - endOfSpeech
     }
 
+    /// The wait for the first text: from the end of the question to the first text of the answer.
+    /// It is nil until both times are known.
+    public var speechToFirstText: Duration? {
+        guard let endOfSpeech, let firstText else {
+            return nil
+        }
+        return firstText - endOfSpeech
+    }
+
+    /// The wait for the voice after the first text: from the first text to the first sound.
+    /// It is nil until both times are known.
+    public var firstTextToFirstSound: Duration? {
+        guard let firstText, let firstSound else {
+            return nil
+        }
+        return firstSound - firstText
+    }
+
     public init(endOfSpeech: Duration? = nil, firstText: Duration? = nil, firstSound: Duration? = nil) {
         self.endOfSpeech = endOfSpeech
         self.firstText = firstText

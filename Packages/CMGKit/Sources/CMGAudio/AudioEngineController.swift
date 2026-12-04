@@ -9,6 +9,9 @@ enum AudioEngineError: Error, Equatable, CustomStringConvertible {
     case engineStopped
     /// This many parts of the recording could not be copied, so the recording has gaps.
     case recordingHasGaps(Int)
+    /// The microphone input has a tap already, from the recording or from speech recognition.
+    /// A second tap on the same bus would crash the app, so it is refused (ruling R29).
+    case inputInUse
 
     var description: String {
         switch self {
@@ -17,6 +20,7 @@ enum AudioEngineError: Error, Equatable, CustomStringConvertible {
         case .cueUnavailable: "The cue sound could not be made."
         case .engineStopped: "iOS stopped the audio engine twice, probably because the route changed."
         case let .recordingHasGaps(count): "\(count) parts of the recording could not be copied, so it has gaps."
+        case .inputInUse: "The microphone is already in use by the audio check or by a voice turn. Wait until it has finished."
         }
     }
 }
@@ -47,8 +51,9 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
     private let cueBuffers: [Cue: AVAudioPCMBuffer]
     private var graph: Graph?
     private var recording: [AVAudioPCMBuffer] = []
-    /// True while the tap of `startInputTap(_:)` is installed on the input of `graph`.
-    private var inputTapIsInstalled = false
+    /// Who holds the tap on input bus 0 of `graph`. The recording and the recogniser must never both tap it.
+    /// Internal, so tests can set the holder without audio hardware.
+    var inputBusTap = InputBusTap()
 
     public init() {
         var buffers: [Cue: AVAudioPCMBuffer] = [:]
@@ -68,8 +73,18 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
         }
     }
 
+    /// Records from the input for `duration`, with a tap on input bus 0.
+    ///
+    /// Throws `AudioEngineError.inputInUse` when another tap holds bus 0 already: the tap of speech
+    /// recognition (`startInputTap(_:)`) or another recording. The two cannot run together, so the
+    /// audio check and a voice turn exclude each other (ruling R29). Nothing is changed in that case.
     public func record(for duration: Duration) async throws {
         try await retryingOnceIfEngineStopped {
+            // Claim the bus first. Then a refused recording does not touch the engine or the other tap.
+            try inputBusTap.claim(.recording)
+            defer {
+                inputBusTap.release(.recording)
+            }
             let graph = try runningGraph()
             let store = RecordingStore()
             let input = graph.engine.inputNode
@@ -116,23 +131,30 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
     /// Builds the running graph first when there is none, so the tap reads the format of the active route.
     /// iOS calls `consumer` on an audio thread. A tap of this method that runs already is replaced.
     /// When iOS stops the engine because the route changed, the next step builds a new engine without the tap.
+    ///
+    /// Throws `AudioEngineError.inputInUse` when the recording (`record(for:)`) holds bus 0: the two cannot
+    /// run together, so the audio check and a voice turn exclude each other (ruling R29).
+    /// The engine and the recording's tap stay as they were in that case.
     public func startInputTap(_ consumer: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
+        // Check first, so a refused tap does not rebuild the engine under the recording.
+        try inputBusTap.checkAvailable(to: .recognition)
         let graph = try runningGraph()
         // A second tap on the same bus raises an Objective-C exception (a crash), so the old one goes first.
         stopInputTap()
+        try inputBusTap.claim(.recognition)
         // Format nil: the tap uses the input's current format, which cannot mismatch the hardware.
         // 1 024 frames, as in Apple's speech sample: smaller buffers reach the recogniser sooner. iOS may use another size.
         graph.engine.inputNode.installTap(onBus: 0, bufferSize: 1_024, format: nil, block: Self.tapBlock(sendingTo: consumer))
-        inputTapIsInstalled = true
     }
 
-    /// Removes the tap of `startInputTap(_:)`. Does nothing when no tap is installed.
+    /// Removes the tap of `startInputTap(_:)`. Does nothing when that tap is not installed.
+    /// It never removes the tap of a running recording.
     public func stopInputTap() {
-        guard inputTapIsInstalled, let graph else {
+        guard inputBusTap.owner == .recognition else {
             return
         }
-        graph.engine.inputNode.removeTap(onBus: 0)
-        inputTapIsInstalled = false
+        graph?.engine.inputNode.removeTap(onBus: 0)
+        inputBusTap.release(.recognition)
     }
 
     /// A running graph. Builds a new one when there is none, when iOS stopped the engine,

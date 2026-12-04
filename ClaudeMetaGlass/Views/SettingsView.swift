@@ -1,0 +1,180 @@
+import CMGCore
+import CMGGateway
+import CMGSpeech
+import SwiftUI
+
+/// The Settings screen: gateway address, gateway token and language.
+/// See "Screens" in docs/PLAN.md. The Home screen shows it as a sheet.
+///
+/// The address and the language go to `SettingsStore` as soon as they change.
+/// The token goes to the Keychain when the user saves it. The screen never shows the saved token.
+struct SettingsView: View {
+    let settings: SettingsStore
+    let tokens: any TokenStore
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var address: String
+    @State private var language: String
+    /// What the user typed in the token field. It is empty after a save.
+    @State private var newToken = ""
+    @State private var hasToken = false
+    /// The text of the last Keychain error, or nil. It never contains the token.
+    @State private var tokenError: String?
+    /// The languages that speech recognition supports. The saved language is added when it is not one of them.
+    @State private var languageOptions: [String]
+    private let supportedLanguages: [String]
+
+    init(settings: SettingsStore, tokens: any TokenStore) {
+        self.settings = settings
+        self.tokens = tokens
+        _address = State(initialValue: settings.gatewayAddress)
+        let saved = settings.localeIdentifier
+        _language = State(initialValue: saved)
+        let supported = SpeechLanguages.supported()
+        supportedLanguages = supported
+        // A Picker with a selection that is not in its list shows nothing. The device language can be one that
+        // speech recognition does not support, for example `en-EG`, so the list must still hold it.
+        _languageOptions = State(initialValue: supported.contains(saved) ? supported : [saved] + supported)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                addressSection
+                tokenSection
+                languageSection
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", action: done)
+                }
+            }
+        }
+        .onAppear {
+            hasToken = tokens.load() != nil
+        }
+        .onChange(of: address) { _, newAddress in
+            settings.gatewayAddress = newAddress
+        }
+        .onChange(of: language) { _, newLanguage in
+            settings.localeIdentifier = newLanguage
+        }
+        // A swipe down must not throw away a token that the user typed and did not save.
+        .interactiveDismissDisabled(hasTypedToken)
+    }
+
+    private var addressSection: some View {
+        Section {
+            TextField("http://192.168.1.5:8080", text: $address)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+        } header: {
+            Text("Gateway address")
+        } footer: {
+            Text("The address of the gateway, for example http://192.168.1.5:8080. The app adds http:// when you leave it out.")
+        }
+    }
+
+    private var tokenSection: some View {
+        Section {
+            SecureField("Gateway token", text: $newToken)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .onSubmit(saveToken)
+            Text(hasToken ? "A token is saved" : "No token saved")
+                .foregroundStyle(.secondary)
+            Button("Save token", action: saveToken)
+                .disabled(!hasTypedToken)
+            if hasToken {
+                Button("Delete token", role: .destructive, action: deleteToken)
+            }
+            if let tokenError {
+                Text(tokenError)
+                    .foregroundStyle(.red)
+            }
+        } header: {
+            Text("Gateway token")
+        } footer: {
+            Text("The token is kept in the Keychain. The app never shows it again. Typing a new token replaces the saved one.")
+        }
+    }
+
+    private var languageSection: some View {
+        Section {
+            Picker("Language", selection: $language) {
+                ForEach(languageOptions, id: \.self) { identifier in
+                    Text(Self.name(of: identifier)).tag(identifier)
+                }
+            }
+            .pickerStyle(.navigationLink)
+        } header: {
+            Text("Language")
+        } footer: {
+            if supportedLanguages.contains(language) {
+                Text("The language you speak, and the language of the answer's voice.")
+            } else {
+                Text("Speech recognition does not support this language. Choose another one.")
+            }
+        }
+    }
+
+    /// True when the token field holds something other than white space.
+    private var hasTypedToken: Bool {
+        !newToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func saveToken() {
+        guard hasTypedToken else {
+            return
+        }
+        do {
+            try tokens.save(newToken)
+            newToken = ""
+            tokenError = nil
+            hasToken = tokens.load() != nil
+        } catch {
+            tokenError = Self.message(for: error, action: "save")
+        }
+    }
+
+    private func deleteToken() {
+        do {
+            try tokens.delete()
+            tokenError = nil
+            hasToken = tokens.load() != nil
+        } catch {
+            tokenError = Self.message(for: error, action: "delete")
+        }
+    }
+
+    /// Saves a token that the user typed and did not save, then closes. The sheet stays open when the save fails.
+    private func done() {
+        if hasTypedToken {
+            saveToken()
+            guard tokenError == nil else {
+                return
+            }
+        }
+        dismiss()
+    }
+
+    /// The name of a language for the picker, for example `English (United States) (en-US)`.
+    private static func name(of identifier: String) -> String {
+        guard let name = Locale.current.localizedString(forIdentifier: identifier) else {
+            return identifier
+        }
+        return "\(name) (\(identifier))"
+    }
+
+    /// The error text for the screen. It names the Keychain code and never prints the error as it is,
+    /// so the token cannot appear in it.
+    private static func message(for error: any Error, action: String) -> String {
+        guard let error = error as? KeychainError else {
+            return "The Keychain could not \(action) the token."
+        }
+        return "The Keychain could not \(action) the token (error \(error.status))."
+    }
+}

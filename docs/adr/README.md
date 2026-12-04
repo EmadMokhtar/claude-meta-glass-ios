@@ -32,3 +32,4 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0022](0022-trigger-while-thinking.md) | The trigger does nothing while thinking | Accepted |
 | [0023](0023-start-cue-for-follow-up.md) | Play the start cue before a follow-up question | Accepted |
 | [0024](0024-transcriber-uses-the-shared-engine.md) | The transcriber uses the shared audio engine | Accepted |
+| [0025](0025-local-network-key-in-milestone-3.md) | Add the local network key in Milestone 3 | Accepted |
