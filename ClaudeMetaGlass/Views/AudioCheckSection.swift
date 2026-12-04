@@ -119,6 +119,7 @@ private extension AudioCheckFailure {
         case .routeLost: "Stopped: the audio device went away, for example the glasses were folded."
         case .interrupted: "Stopped: a call or another app took the audio."
         case let .audioFailed(error): "Recording or playback failed: \(error)"
+        case let .releaseFailed(error): "iOS did not release the audio session, so it is still active: \(error)"
         }
     }
 }

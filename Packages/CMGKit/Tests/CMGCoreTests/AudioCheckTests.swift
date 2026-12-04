@@ -302,6 +302,28 @@ struct AudioCheckTests {
         #expect(log.entries == ["activate(default)", "deactivate"])
     }
 
+    @Test func failedReleaseKeepsTheSessionActiveAndSaysSo() async {
+        await check.setSessionActive(true)
+        session.deactivationError = FakeAudioError(message: "busy")
+
+        await check.setSessionActive(false)
+
+        #expect(check.isSessionActive)
+        guard case .failed(.releaseFailed) = check.phase else {
+            Issue.record("Expected releaseFailed, got \(check.phase)")
+            return
+        }
+    }
+
+    @Test func failedReleaseAfterTheTestShowsTheSessionAsActive() async {
+        session.deactivationError = FakeAudioError(message: "busy")
+
+        await check.runLoopbackTest()
+
+        #expect(check.phase == .finished)
+        #expect(check.isSessionActive)
+    }
+
     @Test func failedHoldLeavesTheSessionInactive() async {
         session.activationError = FakeAudioError(message: "busy")
 

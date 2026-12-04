@@ -47,6 +47,7 @@ final class FakeAudioSession: AudioSessionManaging {
     var activationGate: Gate?
     /// When set, `deactivate()` waits at this gate after logging the call.
     var deactivationGate: Gate?
+    var deactivationError: FakeAudioError?
 
     init(log: CallLog, routeAfterActivation: AudioRoute) {
         (events, continuation) = AsyncStream.makeStream(of: AudioSessionEvent.self)
@@ -73,10 +74,13 @@ final class FakeAudioSession: AudioSessionManaging {
         return routeAfterActivation
     }
 
-    func deactivate() async {
+    func deactivate() async throws {
         log.append("deactivate")
         if let deactivationGate {
             await deactivationGate.wait()
+        }
+        if let deactivationError {
+            throw deactivationError
         }
     }
 }

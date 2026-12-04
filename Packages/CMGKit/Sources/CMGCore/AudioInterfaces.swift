@@ -57,7 +57,9 @@ public protocol AudioSessionManaging: Sendable {
     func activate(mode: AudioSessionMode) async throws -> AudioRoute
 
     /// Deactivates the session, so other apps can play again at full quality.
-    func deactivate() async
+    /// Throws when iOS refuses, for example while audio input or output still runs.
+    /// The session is then still active.
+    func deactivate() async throws
 }
 
 /// Records a few seconds from the microphone and plays them back.

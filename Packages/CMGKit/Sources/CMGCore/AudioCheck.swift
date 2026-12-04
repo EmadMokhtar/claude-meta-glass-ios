@@ -32,6 +32,8 @@ public enum AudioCheckFailure: Sendable, Equatable {
     case interrupted
     /// Recording or playback failed. The text is the system error.
     case audioFailed(String)
+    /// iOS did not release the audio session, so it is still active. The text is the system error.
+    case releaseFailed(String)
 }
 
 /// The Milestone 2 audio check: shows the current audio route and runs the
@@ -129,8 +131,12 @@ public final class AudioCheck {
                 phase = .failed(.sessionFailed(String(describing: error)))
             }
         } else {
-            await session.deactivate()
-            isSessionActive = false
+            do {
+                try await session.deactivate()
+                isSessionActive = false
+            } catch {
+                phase = .failed(.releaseFailed(String(describing: error)))
+            }
         }
     }
 
@@ -190,7 +196,13 @@ public final class AudioCheck {
 
         loopback.stop()
         if ownsSession {
-            await session.deactivate()
+            do {
+                try await session.deactivate()
+            } catch {
+                // The test result stays on screen. The switch shows that the session is still
+                // active, so the user can turn it off to try the release again.
+                isSessionActive = true
+            }
         }
         return outcome
     }

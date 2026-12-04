@@ -61,12 +61,12 @@ public final class AudioSessionManager: AudioSessionManaging {
         return AudioRoute(session.currentRoute)
     }
 
-    public func deactivate() async {
+    public func deactivate() async throws {
         do {
             try session.setActive(false, options: .notifyOthersOnDeactivation)
         } catch {
-            // The route on the Home screen still shows the real state, so the app goes on.
             Self.logger.error("Deactivating the audio session failed: \(String(describing: error), privacy: .public)")
+            throw error
         }
     }
 
