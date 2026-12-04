@@ -11,17 +11,19 @@ This is the iPhone app of Claude Meta Glass. It is written in Swift with SwiftUI
 
 ## Status
 
-Milestones 0 and 2 are done. Milestone 2 (audio path proof) added the audio session, the audio engine, the cue sounds, the route line and the record-and-play-back test on the Home screen; its hardware check passed on 2026-12-04, and the app uses the `.default` audio mode (ADR 0016). Next: Milestone 3 (voice loop).
+Milestones 0 and 2 are done. Milestone 2 (audio path proof) added the audio session, the audio engine, the cue sounds, the route line and the record-and-play-back test on the Home screen; its hardware check passed on 2026-12-04, and the app uses the `.default` audio mode (ADR 0016).
+
+Milestone 3 (voice loop): the code is done. It added the turn coordinator, the sentence chunker, the gateway client with its SSE parser, the system transcriber and speaker, the Keychain token store, the talk button and the Settings screen. Its hardware check is open: see "Milestone 3 hardware check" in `README.md`. Next, after the check: Milestone 4 (hands-free trigger and background).
 
 ## Layout
 
 - `project.yml`: XcodeGen input. The `.xcodeproj` is generated, and Git ignores it. Edit `project.yml`, never the `.xcodeproj`.
-- `ClaudeMetaGlass/`: the app target. `ClaudeMetaGlassApp.swift`, `Info.plist`, `ClaudeMetaGlass.entitlements`, `Views/`, and later `Intents/` (Milestone 4).
+- `ClaudeMetaGlass/`: the app target. `ClaudeMetaGlassApp.swift` (it also builds the real parts), `Info.plist`, `ClaudeMetaGlass.entitlements`, `Views/` (`HomeView`, `TalkSection`, `SettingsView`, `AudioCheckSection`), and later `Intents/` (Milestone 4).
 - `Packages/CMGKit/`: a local Swift package with no user interface. It has unit tests.
-  - `CMGCore`: `TurnCoordinator` (the state machine), `SentenceChunker`, protocols and models. It imports no Apple audio or speech framework.
-  - `CMGAudio`: audio session manager, route monitor, cue sounds.
-  - `CMGSpeech`: transcriber, speaker.
-  - `CMGGateway`: gateway client and SSE (server-sent events) parser.
+  - `CMGCore`: `TurnCoordinator` (the state machine), `SentenceChunker`, the settings (`SettingsStore`, `TokenStore`, `GatewayConfiguration`), protocols and models. It imports no Apple audio or speech framework.
+  - `CMGAudio`: audio session manager, route monitor, the audio engine (one engine for the cues, the recording and the input of speech recognition), cue sounds.
+  - `CMGSpeech`: `SystemTranscriber`, `SystemSpeaker`, and the list of languages.
+  - `CMGGateway`: `HTTPGatewayClient`, the SSE (server-sent events) parser, and `KeychainTokenStore`.
   - `CMGTriggers`: one type per trigger source.
   - `CMGGlasses`: the only module that imports Meta's toolkit.
 - `Config/`: `Debug.xcconfig` and `Release.xcconfig`. `Secrets.xcconfig` holds the team ID and bundle ID. It is local, and Git ignores it.

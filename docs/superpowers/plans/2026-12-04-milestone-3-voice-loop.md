@@ -191,7 +191,7 @@ public struct TurnTiming: Sendable { public var silence: Duration; public var lo
 
 ### Task 9: System transcriber and speaker
 
-**Files:** Create `CMGSpeech/SystemTranscriber.swift`, `CMGSpeech/SystemSpeaker.swift`, `CMGSpeech/SpeechRecognitionPermission.swift`; modify `Package.swift` (`CMGSpeech` depends on `CMGAudio`) and `CMGAudio/AudioEngineController.swift`: `public func startInputTap(_ consumer: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws`, `public func stopInputTap()`. ADR `0024-transcriber-uses-the-shared-engine.md`.
+**Files:** Create `CMGSpeech/SystemTranscriber.swift`, `CMGSpeech/SystemSpeaker.swift`, `CMGSpeech/SpeechRecognitionPermission.swift`; modify `Package.swift` (`CMGSpeech` depends on `CMGAudio`) and `CMGAudio/AudioEngineController.swift`: `public func startInputTap(_ consumer: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws`, `public func stopInputTap()`. ADR `0024-shared-engine-no-speech-symbol-sentences-speaker-bookkeeping.md`.
 
 Transcriber: `SFSpeechRecognizer(locale:)`, `SFSpeechAudioBufferRecognitionRequest` with `shouldReportPartialResults = true`, `addsPunctuation = true`, `requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition`; the tap appends buffers. Speaker: `AVSpeechSynthesizer`, voice `AVSpeechSynthesisVoice(language: locale)`, `stopSpeaking(at: .immediate)`. No unit tests (real recognizer and voice); checked on the simulator and the phone.
 

@@ -1,4 +1,4 @@
-# 0024. The transcriber uses the shared audio engine
+# 0024. The transcriber uses the shared audio engine, hearing no speech is not an error, sentences of only symbols are skipped, and the speaker bookkeeping is tested
 
 - Date: 2026-12-04
 - Status: Accepted

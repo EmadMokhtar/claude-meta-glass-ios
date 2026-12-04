@@ -31,5 +31,9 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0021](0021-session-id-per-launch.md) | One session ID per app launch | Accepted |
 | [0022](0022-trigger-while-thinking.md) | The trigger does nothing while thinking | Accepted |
 | [0023](0023-start-cue-for-follow-up.md) | Play the start cue before a follow-up question | Accepted |
-| [0024](0024-transcriber-uses-the-shared-engine.md) | The transcriber uses the shared audio engine | Accepted |
+| [0024](0024-shared-engine-no-speech-symbol-sentences-speaker-bookkeeping.md) | The transcriber uses the shared audio engine, hearing no speech is not an error, sentences of only symbols are skipped, and the speaker bookkeeping is tested | Accepted |
 | [0025](0025-local-network-key-in-milestone-3.md) | Add the local network key in Milestone 3 | Accepted |
+| [0026](0026-gateway-stream-failure-rules.md) | Rules for how the gateway stream fails | Accepted |
+| [0027](0027-interruptions-and-lost-routes-in-milestone-3.md) | Interruptions and lost routes stop the turn in Milestone 3 | Accepted |
+| [0028](0028-input-bus-ownership.md) | One owner at a time for the microphone input of the audio engine | Accepted |
+| [0029](0029-default-speech-language.md) | The default speech language is the device language with its region | Accepted |
