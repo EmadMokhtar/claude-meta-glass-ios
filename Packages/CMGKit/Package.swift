@@ -29,7 +29,7 @@ let package = Package(
         .target(name: "CMGGlasses", dependencies: ["CMGCore"]),
         .testTarget(name: "CMGCoreTests", dependencies: ["CMGCore"]),
         .testTarget(name: "CMGAudioTests", dependencies: ["CMGAudio", "CMGCore"]),
-        .testTarget(name: "CMGGatewayTests", dependencies: ["CMGGateway"]),
+        .testTarget(name: "CMGGatewayTests", dependencies: ["CMGGateway", "CMGCore"]),
     ],
     swiftLanguageModes: [.v6]
 )
