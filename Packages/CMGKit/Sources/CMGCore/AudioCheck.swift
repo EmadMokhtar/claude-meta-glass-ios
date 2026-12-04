@@ -52,6 +52,14 @@ public final class AudioCheck {
     public private(set) var isSessionActive = false
     /// The mode for the next activation.
     public private(set) var mode: AudioSessionMode = .standard
+    /// True while the hold switch or a mode change waits for iOS.
+    public private(set) var isChangingSession = false
+
+    /// True while a test runs or the session changes. Every action is ignored then,
+    /// and the Home screen disables its controls.
+    public var isBusy: Bool {
+        phase.isRunning || isChangingSession
+    }
 
     @ObservationIgnored private let session: any AudioSessionManaging
     @ObservationIgnored private let loopback: any AudioLoopback
@@ -88,7 +96,7 @@ public final class AudioCheck {
     /// Plays the start cue, records for the record duration, plays the confirm cue,
     /// plays the recording back and plays the end cue. Does nothing while a test runs.
     public func runLoopbackTest() async {
-        guard !phase.isRunning, testTask == nil else {
+        guard !isBusy, testTask == nil else {
             return
         }
         phase = .starting
@@ -103,13 +111,23 @@ public final class AudioCheck {
         }
     }
 
-    /// Holds the session active, or releases it. Does nothing while a test runs.
+    /// Holds the session active, or releases it. Does nothing while busy.
     public func setSessionActive(_ active: Bool) async {
-        guard !phase.isRunning, active != isSessionActive else {
+        guard !isBusy, active != isSessionActive else {
             return
         }
+        isChangingSession = true
+        defer {
+            isChangingSession = false
+        }
         if active {
-            await activateHeldSession()
+            do {
+                route = try await session.activate(mode: mode)
+                isSessionActive = true
+            } catch {
+                // `activate` throws before the session becomes active, so it stays inactive.
+                phase = .failed(.sessionFailed(String(describing: error)))
+            }
         } else {
             await session.deactivate()
             isSessionActive = false
@@ -117,22 +135,23 @@ public final class AudioCheck {
     }
 
     /// Chooses the mode. A held session changes to the new mode at once.
+    /// If iOS refuses the new mode, the held session keeps the old one. Does nothing while busy.
     public func setMode(_ newMode: AudioSessionMode) async {
-        guard !phase.isRunning, newMode != mode else {
+        guard !isBusy, newMode != mode else {
             return
         }
-        mode = newMode
-        if isSessionActive {
-            await activateHeldSession()
+        guard isSessionActive else {
+            mode = newMode
+            return
         }
-    }
-
-    private func activateHeldSession() async {
+        isChangingSession = true
+        defer {
+            isChangingSession = false
+        }
         do {
-            route = try await session.activate(mode: mode)
-            isSessionActive = true
+            route = try await session.activate(mode: newMode)
+            mode = newMode
         } catch {
-            isSessionActive = false
             phase = .failed(.sessionFailed(String(describing: error)))
         }
     }

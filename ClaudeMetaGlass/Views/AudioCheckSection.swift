@@ -58,7 +58,7 @@ struct AudioCheckSection: View {
                 .font(.callout)
                 .foregroundStyle(audio.phase.isFailure ? .red : .secondary)
         }
-        .disabled(audio.phase.isRunning)
+        .disabled(audio.isBusy)
     }
 
     private var modeBinding: Binding<AudioSessionMode> {

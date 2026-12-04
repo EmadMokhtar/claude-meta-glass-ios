@@ -154,6 +154,52 @@ struct AudioCheckTests {
         #expect(!check.isSessionActive)
     }
 
+    // MARK: Busy while the session changes
+
+    @Test func testDuringHeldActivationIsIgnored() async {
+        let gate = Gate()
+        session.activationGate = gate
+        let hold = Task { await check.setSessionActive(true) }
+        await waitUntil { gate.isWaiting }
+
+        #expect(check.isBusy)
+        await check.runLoopbackTest()
+
+        #expect(!log.entries.contains("permission"))
+        gate.open()
+        await hold.value
+        #expect(check.isSessionActive)
+        #expect(!check.isBusy)
+    }
+
+    @Test func modeChangeDuringHeldActivationIsIgnored() async {
+        let gate = Gate()
+        session.activationGate = gate
+        let hold = Task { await check.setSessionActive(true) }
+        await waitUntil { gate.isWaiting }
+
+        await check.setMode(.voiceChat)
+
+        #expect(check.mode == .standard)
+        gate.open()
+        await hold.value
+        #expect(log.entries == ["activate(default)"])
+    }
+
+    @Test func failedModeChangeKeepsTheHeldSessionAndTheOldMode() async {
+        await check.setSessionActive(true)
+        session.activationError = FakeAudioError(message: "busy")
+
+        await check.setMode(.voiceChat)
+
+        #expect(check.isSessionActive)
+        #expect(check.mode == .standard)
+        guard case .failed(.sessionFailed) = check.phase else {
+            Issue.record("Expected sessionFailed, got \(check.phase)")
+            return
+        }
+    }
+
     // MARK: Session events
 
     @Test func observingStartsWithTheCurrentRoute() async {
