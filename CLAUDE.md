@@ -18,9 +18,9 @@ Milestones 0 and 2 are done. Milestone 2 (audio path proof) added the audio sess
 - `project.yml`: XcodeGen input. The `.xcodeproj` is generated, and Git ignores it. Edit `project.yml`, never the `.xcodeproj`.
 - `ClaudeMetaGlass/`: the app target. `ClaudeMetaGlassApp.swift`, `Info.plist`, `ClaudeMetaGlass.entitlements`, `Views/`, and later `Intents/` (Milestone 4).
 - `Packages/CMGKit/`: a local Swift package with no user interface. It has unit tests.
-  - `CMGCore`: `TurnCoordinator` (the state machine), protocols and models. It imports no Apple audio or speech framework.
+  - `CMGCore`: `TurnCoordinator` (the state machine), `SentenceChunker`, protocols and models. It imports no Apple audio or speech framework.
   - `CMGAudio`: audio session manager, route monitor, cue sounds.
-  - `CMGSpeech`: transcriber, speaker, sentence chunker.
+  - `CMGSpeech`: transcriber, speaker.
   - `CMGGateway`: gateway client and SSE (server-sent events) parser.
   - `CMGTriggers`: one type per trigger source.
   - `CMGGlasses`: the only module that imports Meta's toolkit.

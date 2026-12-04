@@ -118,9 +118,9 @@ claude-meta-glass-ios/
 ├── Packages/CMGKit/         local Swift package, no user interface, unit-tested
 │   ├── Package.swift
 │   ├── Sources/
-│   │   ├── CMGCore/         state machine, protocols, models
+│   │   ├── CMGCore/         state machine, sentence chunker, protocols, models
 │   │   ├── CMGAudio/        audio session, route monitor, cue sounds
-│   │   ├── CMGSpeech/       transcriber, speaker, sentence chunker
+│   │   ├── CMGSpeech/       transcriber, speaker
 │   │   ├── CMGGateway/      gateway client, SSE parser
 │   │   ├── CMGTriggers/     one type per trigger source
 │   │   └── CMGGlasses/      the only module that imports Meta's toolkit

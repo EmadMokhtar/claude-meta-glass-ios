@@ -15,11 +15,11 @@ let package = Package(
         .library(name: "CMGGlasses", targets: ["CMGGlasses"]),
     ],
     targets: [
-        // State machine, protocols and models. No Apple audio or speech frameworks.
+        // State machine, sentence chunker, protocols and models. No Apple audio or speech frameworks.
         .target(name: "CMGCore"),
         // Audio session, route monitor and cue sounds.
         .target(name: "CMGAudio", dependencies: ["CMGCore"]),
-        // Speech to text, text to speech and the sentence chunker.
+        // Speech to text and text to speech.
         .target(name: "CMGSpeech", dependencies: ["CMGCore"]),
         // Gateway client and SSE (server-sent events) parser.
         .target(name: "CMGGateway", dependencies: ["CMGCore"]),
