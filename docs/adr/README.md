@@ -24,3 +24,4 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0014](0014-stop-engine-before-deactivating-session.md) | Stop the audio engine before the session is deactivated | Accepted |
 | [0015](0015-prefer-first-hfp-input.md) | Prefer the first Bluetooth HFP input | Accepted |
 | [0016](0016-default-audio-mode.md) | Use the default audio mode | Accepted |
+| [0017](0017-rebuild-engine-and-retry-once.md) | Rebuild the audio engine and run the step once more after iOS stops it | Accepted |

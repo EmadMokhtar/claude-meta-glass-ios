@@ -6,7 +6,6 @@ enum AudioEngineError: Error, CustomStringConvertible {
     case noInput
     case nothingRecorded
     case cueUnavailable
-    case formatChanged
     case engineStopped
 
     var description: String {
@@ -14,8 +13,7 @@ enum AudioEngineError: Error, CustomStringConvertible {
         case .noInput: "No microphone is available."
         case .nothingRecorded: "Nothing was recorded."
         case .cueUnavailable: "The cue sound could not be made."
-        case .formatChanged: "The audio format changed after the recording. Run the test again."
-        case .engineStopped: "iOS stopped the audio engine, probably because the route changed."
+        case .engineStopped: "iOS stopped the audio engine twice, probably because the route changed."
         }
     }
 }
@@ -25,15 +23,17 @@ enum AudioEngineError: Error, CustomStringConvertible {
 ///
 /// The engine is built on first use, after the session is active, so it reads the input
 /// format of the active route (8 or 16 kHz on Bluetooth HFP). No sample rate is fixed in code.
-/// `stop()` throws the engine away. The next use builds a new one for the route of that time.
+/// When iOS stops the engine because the route or its format changed, the next step builds a
+/// new engine, and the step that was running is run once more (ADR 0017).
+/// `stop()` throws the engine away.
 @MainActor
 public final class AudioEngineController: AudioLoopback, CuePlaying {
     private struct Graph {
         let engine: AVAudioEngine
         let cuePlayer: AVAudioPlayerNode
         let recordingPlayer: AVAudioPlayerNode
-        /// The format the recording player was connected with: the input format of the route.
-        let inputFormat: AVAudioFormat
+        /// The format the recording player was connected with.
+        let recordingFormat: AVAudioFormat
         let configurationObserver: any NSObjectProtocol
     }
 
@@ -56,37 +56,64 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
         guard let buffer = cueBuffers[cue] else {
             throw AudioEngineError.cueUnavailable
         }
-        let graph = try runningGraph()
-        try await play([buffer], on: graph.cuePlayer, of: graph.engine)
+        try await retryingOnceIfEngineStopped {
+            let graph = try runningGraph()
+            try await play([buffer], on: graph.cuePlayer, of: graph.engine)
+        }
     }
 
     public func record(for duration: Duration) async throws {
-        let graph = try runningGraph()
-        let store = RecordingStore()
-        let input = graph.engine.inputNode
-        // Format nil: the tap uses the input's current format, which cannot mismatch the hardware.
-        input.installTap(onBus: 0, bufferSize: 4_096, format: nil, block: Self.tapBlock(writingTo: store))
-        defer {
+        try await retryingOnceIfEngineStopped {
+            let graph = try runningGraph()
+            let store = RecordingStore()
+            let input = graph.engine.inputNode
+            // Format nil: the tap uses the input's current format, which cannot mismatch the hardware.
+            input.installTap(onBus: 0, bufferSize: 4_096, format: nil, block: Self.tapBlock(writingTo: store))
+            do {
+                try await Task.sleep(for: duration)
+            } catch {
+                input.removeTap(onBus: 0)
+                throw error
+            }
+            // Remove the tap before reading, so no buffer arrives after the read.
             input.removeTap(onBus: 0)
+            guard graph.engine.isRunning else {
+                throw AudioEngineError.engineStopped
+            }
+            recording = store.buffers()
         }
-        try await Task.sleep(for: duration)
-        recording = store.buffers()
     }
 
     public func playRecording() async throws {
-        guard let first = recording.first else {
+        guard let format = recording.first?.format else {
             throw AudioEngineError.nothingRecorded
         }
-        let graph = try runningGraph()
-        // A player node raises an Objective-C exception (a crash) for a buffer in another format.
-        guard first.format == graph.inputFormat else {
-            throw AudioEngineError.formatChanged
+        try await retryingOnceIfEngineStopped {
+            // A player node raises an Objective-C exception (a crash) for a buffer in another
+            // format, so the recording player is connected with the recording's own format.
+            let graph = try runningGraph(recordingFormat: format)
+            try await play(recording, on: graph.recordingPlayer, of: graph.engine)
         }
-        try await play(recording, on: graph.recordingPlayer, of: graph.engine)
     }
 
     public func stop() {
         recording = []
+        tearDownGraph()
+    }
+
+    /// A running graph. Builds a new one when there is none, when iOS stopped the engine,
+    /// or when the recording player needs another format.
+    private func runningGraph(recordingFormat: AVAudioFormat? = nil) throws -> Graph {
+        if let graph, graph.engine.isRunning, recordingFormat == nil || graph.recordingFormat == recordingFormat {
+            return graph
+        }
+        tearDownGraph()
+        let graph = try buildGraph(recordingFormat: recordingFormat)
+        self.graph = graph
+        return graph
+    }
+
+    private func tearDownGraph() {
         guard let graph else {
             return
         }
@@ -97,20 +124,9 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
         self.graph = nil
     }
 
-    /// The running graph. Builds a new one when there is none, or when iOS stopped the engine.
-    private func runningGraph() throws -> Graph {
-        if let graph {
-            if graph.engine.isRunning {
-                return graph
-            }
-            throw AudioEngineError.engineStopped
-        }
-        let graph = try buildGraph()
-        self.graph = graph
-        return graph
-    }
-
-    private func buildGraph() throws -> Graph {
+    /// Builds and starts a graph. Without a recording format, the recording player uses the
+    /// input format of the route, which is the format the next recording will have.
+    private func buildGraph(recordingFormat: AVAudioFormat?) throws -> Graph {
         let engine = AVAudioEngine()
         let inputFormat = engine.inputNode.outputFormat(forBus: 0)
         guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
@@ -119,15 +135,17 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
         guard let cueFormat = cueBuffers[.start]?.format else {
             throw AudioEngineError.cueUnavailable
         }
+        let playerFormat = recordingFormat ?? inputFormat
         let cuePlayer = AVAudioPlayerNode()
         let recordingPlayer = AVAudioPlayerNode()
         engine.attach(cuePlayer)
         engine.attach(recordingPlayer)
         engine.connect(cuePlayer, to: engine.mainMixerNode, format: cueFormat)
-        engine.connect(recordingPlayer, to: engine.mainMixerNode, format: inputFormat)
+        // The mixer converts the recording's sample rate to the output rate.
+        engine.connect(recordingPlayer, to: engine.mainMixerNode, format: playerFormat)
 
         // On a route or format change iOS stops the engine. Stopping the players then ends
-        // any wait in `play(_:on:of:)`, which reports the stop as an error.
+        // any wait in `play(_:on:of:)`, which reports the stop so the step can run again.
         let observer = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange,
             object: engine,
@@ -148,7 +166,7 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
             engine: engine,
             cuePlayer: cuePlayer,
             recordingPlayer: recordingPlayer,
-            inputFormat: inputFormat,
+            recordingFormat: playerFormat,
             configurationObserver: observer
         )
     }
