@@ -29,3 +29,5 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0019](0019-gateway-configuration-read-per-request.md) | The gateway client reads its configuration on every request | Accepted |
 | [0020](0020-timers-in-the-coordinator.md) | The coordinator runs the listening timers | Accepted |
 | [0021](0021-session-id-per-launch.md) | One session ID per app launch | Accepted |
+| [0022](0022-trigger-while-thinking.md) | The trigger does nothing while thinking | Accepted |
+| [0023](0023-start-cue-for-follow-up.md) | Play the start cue before a follow-up question | Accepted |

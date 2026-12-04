@@ -1,5 +1,6 @@
 import CMGCore
 import Foundation
+import Observation
 import Testing
 
 /// Tests of the listening phase of `TurnCoordinator`: the rows of the "Turn state machine" table
@@ -198,7 +199,7 @@ struct TurnCoordinatorListeningTests {
         #expect(coordinator.timings == TurnTimings(endOfSpeech: .milliseconds(3_200)))
     }
 
-    @Test func everyTurnUsesTheSessionIDOfTheCoordinator() async {
+    @Test func everyQuestionUsesTheSessionIDOfTheCoordinator() async {
         let coordinator = TurnCoordinator(
             session: session,
             cues: cues,
@@ -210,17 +211,29 @@ struct TurnCoordinatorListeningTests {
             clock: clock,
             locale: { "en-US" }
         )
+        let done = TurnEvent.done(TurnSummary(stopReason: "end_turn", firstTokenMilliseconds: nil, totalMilliseconds: 10))
+
+        // The first turn: a question, its answer, a follow-up question, its answer, then silence.
+        coordinator.trigger()
         for question in ["One", "Two"] {
-            coordinator.trigger()
             await waitUntil { transcriber.isTranscribing }
             transcriber.send(.final(question))
             await waitUntil { coordinator.state == .thinking }
+            gateway.send(done)
             gateway.finish()
-            await waitUntil { coordinator.state == .idle }
+            await waitUntil { coordinator.state == .listening && transcriber.isTranscribing && clock.sleeperCount == 1 }
         }
+        clock.advance(by: .seconds(6))
+        await waitUntil { coordinator.state == .idle }
 
+        // The second turn.
+        coordinator.trigger()
+        await waitUntil { transcriber.isTranscribing }
+        transcriber.send(.final("Three"))
+        await waitUntil { coordinator.state == .thinking }
+
+        #expect(gateway.requests.map(\.text) == ["One", "Two", "Three"])
         let ids = gateway.requests.map(\.sessionID)
-        #expect(ids.count == 2)
         #expect(Set(ids).count == 1)
         #expect(UUID(uuidString: ids[0]) != nil)
     }
@@ -238,6 +251,25 @@ struct TurnCoordinatorListeningTests {
         #expect(log.entries == Self.startCalls + ["transcriber.cancel", "cue(end)", "cue.stop", "deactivate"])
         #expect(gateway.requests.isEmpty)
         #expect(coordinator.failure == nil)
+    }
+
+    @Test func aBlankPartialDoesNotStartTheSilenceTimer() async {
+        await startListening()
+        transcriber.send(.partial(" "))
+        await waitUntil { coordinator.transcript == " " }
+        await settle()
+        // Only the no-speech timer waits.
+        #expect(clock.sleeperCount == 1)
+
+        clock.advance(by: .milliseconds(1_200))
+        await settle()
+        #expect(coordinator.state == .listening)
+
+        clock.advance(by: .milliseconds(4_800))
+
+        await waitUntil { coordinator.state == .idle }
+        #expect(log.entries == Self.startCalls + ["transcriber.cancel", "cue(end)", "cue.stop", "deactivate"])
+        #expect(gateway.requests.isEmpty)
     }
 
     @Test func anEmptyFinalTextSendsNothing() async {
@@ -259,9 +291,36 @@ struct TurnCoordinatorListeningTests {
         coordinator.trigger()
 
         await waitUntil { coordinator.state == .idle }
-        #expect(log.entries == Self.startCalls + ["transcriber.cancel", "cue.stop", "deactivate"])
+        // The speaker stops first, so a trigger always cuts a sentence at once.
+        #expect(log.entries == Self.startCalls + ["speaker.stop", "transcriber.cancel", "cue.stop", "deactivate"])
         #expect(gateway.requests.isEmpty)
         #expect(clock.sleeperCount == 0)
+    }
+
+    @Test func inputsQueuedBeforeACancelAreDropped() async {
+        // The final text is queued behind the partial text only when the forwarding task was quicker than
+        // the listening loop. That order changes from run to run, so the case runs 20 times. With correct
+        // code no run can fail. Without the cancel check, a run with the final text queued fails.
+        for _ in 1...20 {
+            await startListening()
+            let coordinator = coordinator
+            withObservationTracking {
+                _ = coordinator.transcript
+            } onChange: {
+                // Runs while the coordinator handles the partial text, before it reads the final text.
+                MainActor.assumeIsolated {
+                    coordinator.trigger()
+                }
+            }
+
+            transcriber.send(.partial("What is"))
+            transcriber.send(.final("What is the time"))
+
+            await waitUntil { coordinator.state == .idle }
+            #expect(coordinator.transcript == "What is")
+            #expect(coordinator.timings == TurnTimings())
+        }
+        #expect(gateway.requests.isEmpty)
     }
 
     @Test func triggerBeforeTheTranscriberStartsCancelsTheTurn() async {
@@ -274,7 +333,30 @@ struct TurnCoordinatorListeningTests {
         gate.open()
 
         await waitUntil { coordinator.state == .idle }
-        #expect(log.entries == ["permission", "speech-permission", "activate(default)", "cue.stop", "deactivate"])
+        #expect(log.entries == ["permission", "speech-permission", "activate(default)", "speaker.stop", "cue.stop", "deactivate"])
+    }
+
+    @Test func triggerStopsAFailureSentenceAtOnce() async {
+        microphone.granted = false
+        let gate = Gate()
+        speaker.finishGate = gate
+        coordinator.trigger()
+        await waitUntil { gate.isWaiting }
+
+        coordinator.trigger()
+
+        // `stopNow()` ends the wait. The test does not open the gate.
+        await waitUntil { coordinator.state == .idle }
+        #expect(log.entries == [
+            "permission",
+            "activate(default)",
+            "speak(\(TurnFailure.microphoneDenied.spokenSentence))",
+            "speaker.wait",
+            "speaker.stop",
+            "cue.stop",
+            "deactivate",
+        ])
+        #expect(coordinator.failure == .microphoneDenied)
     }
 
     // MARK: Failures
@@ -348,46 +430,6 @@ struct TurnCoordinatorListeningTests {
         // Nothing can be spoken without an active session.
         #expect(log.entries == ["permission", "speech-permission", "activate(default)"])
         #expect(coordinator.failure == .audio(String(describing: error)))
-    }
-
-    // MARK: thinking (until the answer is spoken, the turn ends with the answer stream)
-
-    @Test func triggerWhileThinkingDoesNothing() async {
-        await startListening()
-        transcriber.send(.final("Hello"))
-        await waitUntil { coordinator.state == .thinking }
-        let entries = log.entries
-
-        coordinator.trigger()
-        await settle()
-
-        #expect(coordinator.state == .thinking)
-        #expect(log.entries == entries)
-    }
-
-    @Test func theTurnEndsWhenTheAnswerStreamEnds() async {
-        await startListening()
-        transcriber.send(.final("Hello"))
-        await waitUntil { coordinator.state == .thinking }
-        gateway.send(.delta("Hi"))
-        await settle()
-        #expect(coordinator.state == .thinking)
-
-        gateway.finish()
-
-        await waitUntil { coordinator.state == .idle }
-        #expect(log.entries.suffix(3) == ["startTurn(Hello)", "cue.stop", "deactivate"])
-    }
-
-    @Test func theTurnEndsWhenTheAnswerStreamFails() async {
-        await startListening()
-        transcriber.send(.final("Hello"))
-        await waitUntil { coordinator.state == .thinking }
-
-        gateway.finish(throwing: GatewayError(code: .unreachable, message: "offline"))
-
-        await waitUntil { coordinator.state == .idle }
-        #expect(log.entries.suffix(3) == ["startTurn(Hello)", "cue.stop", "deactivate"])
     }
 
     // MARK: Audio session

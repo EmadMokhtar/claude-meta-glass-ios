@@ -19,6 +19,7 @@ final class TestClock: TurnClock {
         var now: Duration
         var lastID = 0
         var sleepers: [Sleeper] = []
+        var wakeTimes: [Duration] = []
     }
 
     /// What `sleep(for:)` does after it looked at the clock.
@@ -37,6 +38,11 @@ final class TestClock: TurnClock {
     /// The number of tasks that wait in `sleep(for:)`.
     var sleeperCount: Int {
         state.withLock { $0.sleepers.count }
+    }
+
+    /// The time of the clock at each wake-up by `advance(by:)`, in the order of the wake-ups.
+    var wakeTimes: [Duration] {
+        state.withLock { $0.wakeTimes }
     }
 
     func now() -> Duration {
@@ -84,18 +90,30 @@ final class TestClock: TurnClock {
         }
     }
 
-    /// Moves the time forward and wakes every sleeper whose deadline has come.
+    /// Moves the time forward and wakes every sleeper whose deadline has come, in the order of the deadlines,
+    /// as a real clock does. Before it wakes a sleeper, the time moves to that sleeper's deadline.
+    /// Sleepers with the same deadline wake in the order they started to sleep.
+    /// At the end, the time is the old time plus `duration`.
     func advance(by duration: Duration) {
-        let due = state.withLock { state -> [Sleeper] in
-            state.now += duration
-            let now = state.now
-            let due = state.sleepers.filter { $0.deadline <= now }
-            state.sleepers.removeAll { $0.deadline <= now }
-            return due
-        }
-        // Resumed outside the lock, so a woken task can use the clock at once.
-        for sleeper in due {
+        let end = state.withLock { $0.now + duration }
+        while let sleeper = state.withLock({ Self.removeFirstDue(until: end, from: &$0) }) {
+            // Resumed outside the lock, so a woken task can use the clock at once.
             sleeper.continuation.resume()
         }
+        state.withLock { $0.now = end }
+    }
+
+    /// Removes the sleeper with the earliest deadline that is not after `end`, and moves the time to its deadline.
+    /// Returns nil when no deadline comes before `end`.
+    private static func removeFirstDue(until end: Duration, from state: inout State) -> Sleeper? {
+        // `min(by:)` keeps the first of equal deadlines, so equal deadlines wake in the order they started.
+        guard let index = state.sleepers.indices.min(by: { state.sleepers[$0].deadline < state.sleepers[$1].deadline }),
+              state.sleepers[index].deadline <= end else {
+            return nil
+        }
+        let sleeper = state.sleepers.remove(at: index)
+        state.now = max(state.now, sleeper.deadline)
+        state.wakeTimes.append(state.now)
+        return sleeper
     }
 }

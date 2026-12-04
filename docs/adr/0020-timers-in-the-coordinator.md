@@ -24,8 +24,8 @@ and final texts. The limits are a `ListeningLimits` value, with the plan's value
 
 1. The no-speech timer (6 s) runs from the start of listening until the first partial text that is not blank.
 2. The longest-sentence timer (30 s) starts at that first partial text that is not blank.
-3. The silence timer (1.2 s) starts again with every partial text that differs from the last one.
-   A partial text that has not changed does not restart it.
+3. The silence timer (1.2 s) starts again with every partial text that differs from the last one and is not blank.
+   A partial text that has not changed does not restart it. A blank partial text is not speech, so it starts no timer.
 4. A final text from the recogniser ends listening at once.
 
 The transcript updates and the fired timers arrive in one stream, which the listening loop reads one at a time.
@@ -45,7 +45,7 @@ Listening ends in one of these ways:
 
 In every case the transcriber is cancelled and every timer stops. A cue that fails does not stop the turn: a cue is only a
 hint, and a broken audio engine also makes the transcriber fail, which the app speaks. When the audio session cannot be
-activated, nothing can be spoken, so the turn ends at once with `TurnFailure.audio` on the screen.
+activated, nothing can be spoken, so the turn ends at once with `TurnFailure.audio`, or the denied permission, on the screen.
 When iOS refuses to deactivate the session, the session stays active until the next turn releases it.
 
 ## Consequences

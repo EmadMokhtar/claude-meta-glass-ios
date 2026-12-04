@@ -1,4 +1,5 @@
 import CMGCore
+import os
 
 // Fakes of the voice parts of a turn. They write to the same `CallLog` as the audio fakes,
 // so a test can check the order of all steps of a turn.
@@ -65,14 +66,31 @@ final class FakeSpeaker: Speaker {
     private let log: CallLog
     var onSentenceStarted: (@MainActor () -> Void)?
     /// When set, `waitUntilFinished()` waits at this gate after logging the call, like a long sentence.
+    /// `stopNow()` opens it, because the real speaker returns from the wait when it is stopped.
+    /// When nil, `waitUntilFinished()` returns at once.
     var finishGate: Gate?
+    /// The queued sentences, in order.
+    private(set) var sentences: [String] = []
+    /// When true, the audio of a sentence starts as soon as it is queued. When false, the test starts
+    /// the audio with `startSentence()`, as when the real voice needs a moment.
+    var startsSentencesAtOnce = true
 
     init(log: CallLog) {
         self.log = log
     }
 
+    /// Queues the sentence, and starts its audio when `startsSentencesAtOnce` is true.
     func enqueue(_ sentence: String) {
         log.append("speak(\(sentence))")
+        sentences.append(sentence)
+        if startsSentencesAtOnce {
+            onSentenceStarted?()
+        }
+    }
+
+    /// Starts the audio of a queued sentence: calls `onSentenceStarted`.
+    func startSentence() {
+        onSentenceStarted?()
     }
 
     func waitUntilFinished() async {
@@ -84,6 +102,21 @@ final class FakeSpeaker: Speaker {
 
     func stopNow() {
         log.append("speaker.stop")
+        finishGate?.open()
+    }
+}
+
+/// Remembers that the consumer cancelled an answer stream. `onTermination` can run on any thread,
+/// so the value sits behind a lock.
+final class StreamCancelFlag: Sendable {
+    private let value = OSAllocatedUnfairLock(initialState: false)
+
+    var isSet: Bool {
+        value.withLock { $0 }
+    }
+
+    func set() {
+        value.withLock { $0 = true }
     }
 }
 
@@ -95,17 +128,31 @@ final class FakeGateway: GatewayClient {
     private let log: CallLog
     private(set) var requests: [TurnRequest] = []
     private var continuation: AsyncThrowingStream<TurnEvent, any Error>.Continuation?
+    private var lastCancelFlag: StreamCancelFlag?
 
     init(log: CallLog) {
         self.log = log
     }
 
+    /// True when the consumer cancelled the answer stream of the last request: its task was cancelled,
+    /// or it released the stream before the stream ended. This is how a real request is cancelled.
+    var lastStreamWasCancelled: Bool {
+        lastCancelFlag?.isSet ?? false
+    }
+
     nonisolated func startTurn(_ request: TurnRequest) -> AsyncThrowingStream<TurnEvent, any Error> {
         let (stream, continuation) = AsyncThrowingStream<TurnEvent, any Error>.makeStream()
+        let cancelFlag = StreamCancelFlag()
+        continuation.onTermination = { termination in
+            if case .cancelled = termination {
+                cancelFlag.set()
+            }
+        }
         MainActor.assumeIsolated {
             log.append("startTurn(\(request.text))")
             requests.append(request)
             self.continuation = continuation
+            lastCancelFlag = cancelFlag
         }
         return stream
     }

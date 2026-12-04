@@ -26,17 +26,21 @@ public struct ListeningLimits: Sendable {
 /// stops everything the turn does. The turn activates the audio session when it starts and
 /// deactivates it when it ends (the plan's "on demand" mode).
 ///
+/// A turn can hold several questions. After an answer, and after barge-in (the user interrupts the
+/// answer), the turn listens for a follow-up question (ADR 0023). The turn ends when the user says
+/// nothing, presses the button while the app listens, or something fails.
+///
 /// The timers of the listening phase run here, on the injected clock, and not in the
-/// transcriber (ADR 0020). Every turn sends the same session ID (ADR 0021).
+/// transcriber (ADR 0020). Every question sends the same session ID (ADR 0021).
 @MainActor
 @Observable
 public final class TurnCoordinator {
     public private(set) var state: TurnState = .idle
-    /// What the user said in this turn, as the recogniser heard it.
+    /// What the user said in the current question, as the recogniser heard it.
     public private(set) var transcript = ""
-    /// The text of the answer in this turn.
+    /// The text of the answer to the current question, as the gateway sent it.
     public private(set) var answer = ""
-    /// The times of this turn. Nil before the first turn.
+    /// The times of the current question. Nil before the first turn.
     public private(set) var timings: TurnTimings?
     /// Why the last turn failed. Nil while a turn runs and after a turn without failure.
     public private(set) var failure: TurnFailure?
@@ -58,7 +62,11 @@ public final class TurnCoordinator {
     @ObservationIgnored private let sessionID: String
     @ObservationIgnored private let limits: ListeningLimits
     @ObservationIgnored private var turnTask: Task<Void, Never>?
-    /// The clock time of the trigger. Every value in `timings` is measured from it.
+    /// The task that reads and speaks the answer. Barge-in cancels it, and the turn goes on.
+    /// Nil when no answer is read.
+    @ObservationIgnored private var answerTask: Task<TurnFailure?, Never>?
+    /// The clock time when the listening of the current question started: the trigger for the
+    /// first question of a turn. Every value in `timings` is measured from it.
     @ObservationIgnored private var turnStart: Duration = .zero
 
     /// Creates the coordinator. The app creates one per launch.
@@ -92,19 +100,37 @@ public final class TurnCoordinator {
         currentLocale = locale
         self.sessionID = sessionID
         self.limits = limits
+        speaker.onSentenceStarted = { [weak self] in
+            self?.sentenceStarted()
+        }
     }
 
-    /// The talk button. In idle it starts a turn. While listening it cancels the turn.
+    /// The talk button.
+    ///
+    /// - Idle: starts a turn.
+    /// - Listening: cancels the turn.
+    /// - Speaking: barge-in. The voice stops at once, the answer stream is cancelled,
+    ///   and the turn listens for the next question.
+    /// - Thinking: does nothing (ADR 0022).
+    ///
+    /// Every press that cancels something stops the speaker first, so a sentence never plays on.
     public func trigger() {
         switch state {
         case .idle:
             startTurn()
         case .listening:
+            // A failure sentence may play while the state is listening.
+            speaker.stopNow()
             // The turn task cleans up and goes back to idle.
             turnTask?.cancel()
-        case .thinking, .capturing, .speaking:
-            // The table has no row for a trigger while thinking. Barge-in while speaking
-            // comes with the speaking phase.
+        case .speaking:
+            speaker.stopNow()
+            // Cancelling the task that reads the stream cancels the request. The turn task then
+            // starts the next question. After a failure the answer task has ended already: the press
+            // only stops the error sentence, and the turn ends.
+            answerTask?.cancel()
+        case .thinking, .capturing:
+            // The table has no row for a trigger while thinking (ADR 0022).
             break
         }
     }
@@ -120,15 +146,21 @@ public final class TurnCoordinator {
     // MARK: The turn
 
     private func startTurn() {
+        failure = nil
         // The state changes at once, so a second press cannot start a second turn.
+        beginQuestion()
+        // The task body starts only after this method returns, so `turnTask` is set first.
+        turnTask = Task { await runTurn() }
+    }
+
+    /// Starts the listening of a question: the first one at the trigger, a follow-up after an answer
+    /// or after barge-in. The text of the last question goes, and the times start again (ADR 0023).
+    private func beginQuestion() {
         state = .listening
         transcript = ""
         answer = ""
-        failure = nil
         timings = TurnTimings()
         turnStart = clock.now()
-        // The task body starts only after this method returns, so `turnTask` is set first.
-        turnTask = Task { await runTurn() }
     }
 
     private func runTurn() async {
@@ -157,7 +189,7 @@ public final class TurnCoordinator {
             await speak(deniedPermission.spokenSentence)
             failure = deniedPermission
         } else {
-            failure = await listenAndSend()
+            failure = await converse()
         }
 
         // The engine stops before the session is released (ADR 0014).
@@ -184,50 +216,158 @@ public final class TurnCoordinator {
         return nil
     }
 
-    /// Plays the start cue, listens, and sends the question to the gateway.
-    /// Returns why the turn failed, or nil.
+    /// How one question ended.
+    private enum QuestionOutcome {
+        /// The answer was spoken, or barge-in stopped it. The turn listens for the next question.
+        case listenAgain
+        /// The turn ends, with the failure or nil.
+        case endTurn(TurnFailure?)
+    }
+
+    /// Asks questions and speaks the answers until the turn ends. Returns why the turn failed, or nil.
+    private func converse() async -> TurnFailure? {
+        while true {
+            switch await askAndAnswer() {
+            case .listenAgain:
+                beginQuestion()
+            case let .endTurn(failure):
+                return failure
+            }
+        }
+    }
+
+    /// Plays the start cue, listens, sends the question to the gateway and speaks the answer.
     ///
     /// A cue is only a hint, so a cue that fails does not stop the turn. A broken audio engine
     /// also makes the transcriber fail, and that failure is spoken (ADR 0020).
-    private func listenAndSend() async -> TurnFailure? {
+    private func askAndAnswer() async -> QuestionOutcome {
         // The user may have cancelled the turn while the session started. Then no cue plays.
         guard !Task.isCancelled else {
-            return nil
+            return .endTurn(nil)
         }
+        // Every question starts with the start cue, also a follow-up question (ADR 0023).
         try? await cues.play(.start)
         guard !Task.isCancelled else {
-            return nil
+            return .endTurn(nil)
         }
         let locale = currentLocale()
         // An outcome that arrives after a cancel is dropped too.
         guard let outcome = await listen(locale: locale), !Task.isCancelled else {
-            return nil
+            return .endTurn(nil)
         }
         switch outcome {
         case .nothingHeard:
             try? await cues.play(.end)
-            return nil
+            return .endTurn(nil)
         case let .failed(failure):
             await speak(failure.spokenSentence)
-            return failure
+            return .endTurn(failure)
         case let .question(text):
             try? await cues.play(.confirm)
             guard !Task.isCancelled else {
-                return nil
+                return .endTurn(nil)
             }
             state = .thinking
-            await receiveAnswer(to: TurnRequest(sessionID: sessionID, text: text, locale: locale))
-            return nil
+            let failure = await receiveAnswer(to: TurnRequest(sessionID: sessionID, text: text, locale: locale))
+            guard !Task.isCancelled else {
+                return .endTurn(nil)
+            }
+            guard let failure else {
+                return .listenAgain
+            }
+            // The rest of the answer is dropped, so the error sentence plays at once.
+            speaker.stopNow()
+            await speak(failure.spokenSentence)
+            return .endTurn(failure)
         }
     }
 
-    /// Sends the question and waits until the answer stream ends or throws. Then the turn ends.
-    private func receiveAnswer(to request: TurnRequest) async {
-        let events = gateway.startTurn(request)
-        // Task 6 replaces this loop: it handles the events and speaks the answer.
+    /// Sends the question and speaks the answer. Returns why the answer failed, or nil when the answer
+    /// was spoken to the end or barge-in stopped it.
+    ///
+    /// The answer runs in its own task, `answerTask`, so barge-in can cancel it and the turn goes on.
+    /// That task reads the answer stream, so cancelling it cancels the request. Cancelling the turn
+    /// task cancels the answer task too.
+    private func receiveAnswer(to request: TurnRequest) async -> TurnFailure? {
+        // The request starts now, not later when the task runs. Only the task holds the stream,
+        // so the stream is released when the task ends.
+        let task = Task { [events = gateway.startTurn(request)] in
+            await readAnswer(from: events)
+        }
+        answerTask = task
+        defer {
+            answerTask = nil
+        }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
+    /// Reads the answer stream. Each sentence goes to the speaker as soon as it is complete, and the
+    /// first one moves the state to speaking. After `done` it waits until the speaker has finished.
+    /// Returns why the answer failed, or nil when it was spoken to the end or the task was cancelled.
+    private func readAnswer(from events: AsyncThrowingStream<TurnEvent, any Error>) async -> TurnFailure? {
+        var chunker = SentenceChunker()
         do {
-            for try await _ in events {}
-        } catch {}
+            for try await event in events {
+                // An event that was already on its way when barge-in came is dropped.
+                guard !Task.isCancelled else {
+                    return nil
+                }
+                switch event {
+                case .turnStarted:
+                    // The gateway's ID of the turn is for its logs. Nothing changes here.
+                    break
+                case let .delta(text):
+                    if timings?.firstText == nil {
+                        timings?.firstText = clock.now() - turnStart
+                    }
+                    answer += text
+                    speakAnswer(chunker.append(text))
+                case .done:
+                    speakAnswer(chunker.finish())
+                    // With no sentence at all, the state is still thinking and nothing plays.
+                    if state == .speaking {
+                        await speaker.waitUntilFinished()
+                    }
+                    return nil
+                case let .failed(error):
+                    return .gateway(error)
+                }
+            }
+        } catch {
+            // Barge-in cancels the request. That is not a failure.
+            if error is CancellationError || Task.isCancelled {
+                return nil
+            }
+            // A gateway error has its own sentence. Any other error gets the general sentence.
+            return .gateway(error as? GatewayError ?? GatewayError(code: .unknown, message: String(describing: error)))
+        }
+        // A stream that is cancelled ends without an error.
+        guard !Task.isCancelled else {
+            return nil
+        }
+        // A complete answer ends with `done`. Without it the answer was cut, and that must not look like success.
+        return .gateway(GatewayError(code: .invalidResponse, message: "The answer stream ended without done."))
+    }
+
+    /// Queues the sentences of the answer. The first one moves the state from thinking to speaking.
+    private func speakAnswer(_ sentences: [String]) {
+        for sentence in sentences {
+            state = .speaking
+            speaker.enqueue(sentence)
+        }
+    }
+
+    /// Records the first sound of the answer. The speaker calls it when a sentence starts to play.
+    private func sentenceStarted() {
+        // Only a sentence of the answer counts. An error sentence plays after the answer task has ended.
+        guard answerTask != nil, state == .speaking, timings?.firstSound == nil else {
+            return
+        }
+        timings?.firstSound = clock.now() - turnStart
     }
 
     /// Speaks one sentence and returns when it has been spoken.
@@ -252,7 +392,7 @@ public final class TurnCoordinator {
     /// The transcript updates and the fired timers arrive in one stream, and this loop reads them
     /// one at a time. So a timer and a text update never change the state at the same moment.
     /// When listening ends, for any reason, the transcriber is cancelled and every timer stops.
-    /// Returns nil when the turn task is cancelled.
+    /// Returns nil when the turn task is cancelled. Then the inputs that wait in the stream are not read.
     private func listen(locale: String) async -> ListeningOutcome? {
         let (inputs, continuation) = AsyncStream.makeStream(of: ListeningInput.self)
         var timers = ListeningTimers(clock: clock, inputs: continuation)
@@ -278,18 +418,26 @@ public final class TurnCoordinator {
         var heardWords = false
         // The stream ends only when the task is cancelled, because `continuation.finish()` runs in `defer`.
         for await input in inputs {
+            // An input that was already on its way when the turn was cancelled is dropped.
+            guard !Task.isCancelled else {
+                return nil
+            }
             switch input {
             case let .transcript(.partial(text)):
                 guard text != transcript else {
                     continue
                 }
                 transcript = text
-                timers.start(.silence, after: limits.silence)
-                if !heardWords, !Self.isBlank(text) {
+                // Blank text is not speech: it starts no timer, so the no-speech limit still holds.
+                guard !Self.isBlank(text) else {
+                    continue
+                }
+                if !heardWords {
                     heardWords = true
                     timers.stop(.noSpeech)
                     timers.start(.longestSentence, after: limits.longestSentence)
                 }
+                timers.start(.silence, after: limits.silence)
             case let .transcript(.final(text)):
                 transcript = text
                 return endOfSpeech()

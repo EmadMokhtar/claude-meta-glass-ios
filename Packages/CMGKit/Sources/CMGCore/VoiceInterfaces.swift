@@ -40,6 +40,9 @@ public protocol Speaker: AnyObject {
 public protocol GatewayClient: Sendable {
     /// Sends the request and streams the events of the answer.
     /// The stream throws a `GatewayError` when the gateway cannot be reached.
+    ///
+    /// The request is cancelled when the task that reads the stream is cancelled, or when the stream is released.
+    /// A `break` out of the loop while the caller still holds the stream does not cancel it.
     func startTurn(_ request: TurnRequest) -> AsyncThrowingStream<TurnEvent, any Error>
 
     /// Asks the gateway if it is up. Returns true when it answers.
