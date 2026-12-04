@@ -87,6 +87,8 @@ final class FakeLoopback: AudioLoopback {
     /// When true, `record(for:)` waits until its task is cancelled, like a long recording.
     var recordWaitsUntilCancelled = false
     var recordError: FakeAudioError?
+    /// Called when `record(for:)` starts, so a test can look at the state at that moment.
+    var onRecord: (() -> Void)?
 
     init(log: CallLog) {
         self.log = log
@@ -94,6 +96,7 @@ final class FakeLoopback: AudioLoopback {
 
     func record(for duration: Duration) async throws {
         log.append("record(\(duration))")
+        onRecord?()
         if let recordError {
             throw recordError
         }
@@ -114,6 +117,8 @@ final class FakeLoopback: AudioLoopback {
 @MainActor
 final class FakeCues: CuePlaying {
     private let log: CallLog
+    /// Called when a cue starts, so a test can look at the state at that moment.
+    var onPlay: ((Cue) -> Void)?
 
     init(log: CallLog) {
         self.log = log
@@ -121,6 +126,7 @@ final class FakeCues: CuePlaying {
 
     func play(_ cue: Cue) async throws {
         log.append("cue(\(cue.rawValue))")
+        onPlay?(cue)
     }
 }
 

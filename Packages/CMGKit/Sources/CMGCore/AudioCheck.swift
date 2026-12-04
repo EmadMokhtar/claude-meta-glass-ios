@@ -196,9 +196,10 @@ public final class AudioCheck {
     }
 
     private func recordAndPlayBack() async throws {
-        phase = .recording
+        // "Speak now" appears only after the start cue, when the recording really starts.
         try await cues.play(.start)
         try Task.checkCancellation()
+        phase = .recording
         try await loopback.record(for: recordDuration)
         try Task.checkCancellation()
         try await cues.play(.confirm)

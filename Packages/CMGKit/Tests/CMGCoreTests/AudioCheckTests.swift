@@ -52,6 +52,22 @@ struct AudioCheckTests {
         #expect(check.phase == .finished)
     }
 
+    @Test func speakNowAppearsOnlyAfterTheStartCue() async {
+        var phaseDuringStartCue: AudioCheckPhase?
+        var phaseDuringRecording: AudioCheckPhase?
+        cues.onPlay = { cue in
+            if cue == .start {
+                phaseDuringStartCue = check.phase
+            }
+        }
+        loopback.onRecord = { phaseDuringRecording = check.phase }
+
+        await check.runLoopbackTest()
+
+        #expect(phaseDuringStartCue == .starting)
+        #expect(phaseDuringRecording == .recording)
+    }
+
     @Test func loopbackTestShowsTheRouteOfTheActiveSession() async {
         await check.runLoopbackTest()
 
