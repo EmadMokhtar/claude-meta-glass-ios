@@ -1,0 +1,209 @@
+import Observation
+
+/// The step of the audio test on the Home screen.
+public enum AudioCheckPhase: Sendable, Equatable {
+    case idle
+    /// Asking for the microphone and activating the session.
+    case starting
+    case recording
+    case playingBack
+    /// The last test played the recording to the end.
+    case finished
+    case failed(AudioCheckFailure)
+
+    /// True while a test runs.
+    public var isRunning: Bool {
+        switch self {
+        case .starting, .recording, .playingBack: true
+        case .idle, .finished, .failed: false
+        }
+    }
+}
+
+/// Why the audio test stopped early.
+public enum AudioCheckFailure: Sendable, Equatable {
+    /// The user did not allow the microphone.
+    case microphoneDenied
+    /// iOS refused the audio session. The text is the system error.
+    case sessionFailed(String)
+    /// The device in use went away during the test, for example the glasses were folded.
+    case routeLost
+    /// A phone call or another app took the audio.
+    case interrupted
+    /// Recording or playback failed. The text is the system error.
+    case audioFailed(String)
+}
+
+/// The Milestone 2 audio check: shows the current audio route and runs the
+/// record-and-play-back test. See "Milestone 2: Audio path proof" in docs/PLAN.md.
+///
+/// The session lifetime follows the plan's "on demand" mode: the test activates the
+/// session and deactivates it at the end. The user can also hold the session active,
+/// to see the Bluetooth HFP route and how it changes when the glasses are folded.
+@MainActor
+@Observable
+public final class AudioCheck {
+    /// The route iOS uses for this app's audio.
+    public private(set) var route: AudioRoute = .none
+    /// The reason of the last route change, or nil before the first change.
+    public private(set) var lastRouteChange: AudioRouteChangeReason?
+    public private(set) var phase: AudioCheckPhase = .idle
+    /// True while the user holds the session active.
+    public private(set) var isSessionActive = false
+    /// The mode for the next activation.
+    public private(set) var mode: AudioSessionMode = .standard
+
+    @ObservationIgnored private let session: any AudioSessionManaging
+    @ObservationIgnored private let loopback: any AudioLoopback
+    @ObservationIgnored private let cues: any CuePlaying
+    @ObservationIgnored private let permission: any MicrophonePermission
+    @ObservationIgnored private let recordDuration: Duration
+    @ObservationIgnored private var testTask: Task<Void, Never>?
+    /// Set when a session event stops the test, so the test can report why.
+    @ObservationIgnored private var stopReason: AudioCheckFailure?
+
+    public init(
+        session: any AudioSessionManaging,
+        loopback: any AudioLoopback,
+        cues: any CuePlaying,
+        permission: any MicrophonePermission,
+        recordDuration: Duration = .seconds(5)
+    ) {
+        self.session = session
+        self.loopback = loopback
+        self.cues = cues
+        self.permission = permission
+        self.recordDuration = recordDuration
+    }
+
+    /// Shows the current route, then follows route changes and interruptions
+    /// until the calling task is cancelled. Start it once, for example in `.task`.
+    public func observeSession() async {
+        route = await session.currentRoute()
+        for await event in session.events {
+            handle(event)
+        }
+    }
+
+    /// Plays the start cue, records for the record duration, plays the confirm cue,
+    /// plays the recording back and plays the end cue. Does nothing while a test runs.
+    public func runLoopbackTest() async {
+        guard !phase.isRunning else {
+            return
+        }
+        phase = .starting
+        stopReason = nil
+        let task = Task { await performLoopbackTest() }
+        testTask = task
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        testTask = nil
+    }
+
+    /// Holds the session active, or releases it. Does nothing while a test runs.
+    public func setSessionActive(_ active: Bool) async {
+        guard !phase.isRunning, active != isSessionActive else {
+            return
+        }
+        if active {
+            await activateHeldSession()
+        } else {
+            await session.deactivate()
+            isSessionActive = false
+        }
+    }
+
+    /// Chooses the mode. A held session changes to the new mode at once.
+    public func setMode(_ newMode: AudioSessionMode) async {
+        guard !phase.isRunning, newMode != mode else {
+            return
+        }
+        mode = newMode
+        if isSessionActive {
+            await activateHeldSession()
+        }
+    }
+
+    private func activateHeldSession() async {
+        do {
+            route = try await session.activate(mode: mode)
+            isSessionActive = true
+        } catch {
+            isSessionActive = false
+            phase = .failed(.sessionFailed(String(describing: error)))
+        }
+    }
+
+    private func performLoopbackTest() async {
+        guard await permission.request() else {
+            phase = .failed(.microphoneDenied)
+            return
+        }
+        let ownsSession = !isSessionActive
+        if ownsSession {
+            do {
+                route = try await session.activate(mode: mode)
+            } catch {
+                phase = .failed(.sessionFailed(String(describing: error)))
+                return
+            }
+        }
+
+        do {
+            try await recordAndPlayBack()
+            phase = .finished
+        } catch is CancellationError {
+            phase = .failed(stopReason ?? .interrupted)
+        } catch {
+            phase = .failed(stopReason ?? .audioFailed(String(describing: error)))
+        }
+
+        loopback.stop()
+        if ownsSession {
+            await session.deactivate()
+        }
+    }
+
+    private func recordAndPlayBack() async throws {
+        phase = .recording
+        try await cues.play(.start)
+        try Task.checkCancellation()
+        try await loopback.record(for: recordDuration)
+        try Task.checkCancellation()
+        try await cues.play(.confirm)
+        try Task.checkCancellation()
+        phase = .playingBack
+        try await loopback.playRecording()
+        try Task.checkCancellation()
+        try await cues.play(.end)
+    }
+
+    private func handle(_ event: AudioSessionEvent) {
+        switch event {
+        case let .routeChanged(newRoute, reason):
+            route = newRoute
+            lastRouteChange = reason
+            if reason == .oldDeviceUnavailable {
+                stopTest(because: .routeLost)
+            }
+        case .interruptionBegan:
+            // iOS has already deactivated the session.
+            isSessionActive = false
+            stopTest(because: .interrupted)
+        case .interruptionEnded:
+            // Milestone 2 does not restart audio by itself. The user starts a new test.
+            break
+        }
+    }
+
+    private func stopTest(because reason: AudioCheckFailure) {
+        guard let testTask else {
+            return
+        }
+        stopReason = reason
+        testTask.cancel()
+    }
+}

@@ -1,0 +1,89 @@
+// The audio parts of the app, as protocols. `CMGAudio` has the real versions.
+// Tests replace them with fakes. See "Audio session" in docs/PLAN.md.
+
+/// The mode of the audio session. The plan asks to test both on the glasses and
+/// keep the one that gives better speech recognition (a VERIFY item of Milestone 2).
+public enum AudioSessionMode: String, Sendable, CaseIterable {
+    /// Apple's `.default` mode. No extra voice processing.
+    case standard = "default"
+    /// Apple's `.voiceChat` mode. It is tuned for two-way voice and adds echo cancelling.
+    case voiceChat
+}
+
+/// Why iOS changed the audio route. The values follow Apple's `AVAudioSession.RouteChangeReason`.
+public enum AudioRouteChangeReason: Sendable, Hashable {
+    case unknown
+    /// A device was connected, for example the glasses were unfolded.
+    case newDeviceAvailable
+    /// The device in use went away, for example the glasses were folded.
+    case oldDeviceUnavailable
+    case categoryChange
+    case override
+    case wakeFromSleep
+    case noSuitableRouteForCategory
+    case routeConfigurationChange
+}
+
+/// Something that happened to the audio session.
+public enum AudioSessionEvent: Sendable, Equatable {
+    case routeChanged(AudioRoute, reason: AudioRouteChangeReason)
+    /// Another app or a phone call took the audio. iOS has deactivated our session.
+    case interruptionBegan
+    /// The interruption ended. `shouldResume` is iOS's hint that the app may start audio again.
+    case interruptionEnded(shouldResume: Bool)
+}
+
+/// The short sounds that tell the user what the app does. See "Audio session" in docs/PLAN.md.
+public enum Cue: String, Sendable, CaseIterable {
+    /// The app starts to listen.
+    case start
+    /// The app heard the question.
+    case confirm
+    /// The app stops listening.
+    case end
+}
+
+/// Configures, activates and watches the app's audio session.
+public protocol AudioSessionManaging: Sendable {
+    /// Route changes and interruptions.
+    var events: AsyncStream<AudioSessionEvent> { get }
+
+    /// The route iOS uses now, also when the session is not active.
+    func currentRoute() async -> AudioRoute
+
+    /// Sets the category for recording and playback with Bluetooth HFP, sets the mode,
+    /// activates the session and prefers the Bluetooth HFP microphone when one exists.
+    /// Returns the route after activation.
+    func activate(mode: AudioSessionMode) async throws -> AudioRoute
+
+    /// Deactivates the session, so other apps can play again at full quality.
+    func deactivate() async
+}
+
+/// Records a few seconds from the microphone and plays them back.
+/// Milestone 2 uses it to prove that the glasses microphone and speakers work.
+@MainActor
+public protocol AudioLoopback: AnyObject {
+    /// Records from the current input for `duration`. Throws `CancellationError` when cancelled.
+    func record(for duration: Duration) async throws
+
+    /// Plays the last recording on the current output and returns when it has played.
+    func playRecording() async throws
+
+    /// Stops all audio input and output. Call it before the session is deactivated.
+    func stop()
+}
+
+/// Plays the cue sounds through the same audio path as the recording.
+@MainActor
+public protocol CuePlaying: AnyObject {
+    /// Plays the cue and returns when it has played.
+    func play(_ cue: Cue) async throws
+}
+
+/// The microphone permission of iOS.
+public protocol MicrophonePermission: Sendable {
+    /// Asks the user the first time. Later calls return the stored answer.
+    /// Returns true when the app may use the microphone.
+    func request() async -> Bool
+}
