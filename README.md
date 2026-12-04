@@ -181,6 +181,7 @@ The iOS Simulator has no Bluetooth audio, so this check needs the iPhone and the
 - Start the gateway on the Mac: run `just run` in the gateway repository. The phone and the Mac must be on the same Wi-Fi network.
 - Install the app on the iPhone from Xcode (see "Build and install"). Do not use an unsigned simulator build: it cannot use the Keychain, and saving the token fails with error -34018.
 - Connect the app to the gateway (see "Connect the app to the gateway"). The Home screen must show "Gateway: reachable".
+- Set Auto-Lock to 5 minutes or Never (Settings, Display & Brightness, Auto-Lock). Do not lock the phone during a turn; locked-phone use is Milestone 4. The app keeps the screen on while a turn runs, and lets it lock again when the turn ends ([ADR 0031](docs/adr/0031-keep-the-screen-awake-during-a-turn.md)).
 
 Write each result in "Hardware results". The cues sound like this: the start sound is two rising notes, the confirm sound is one short high note, and the end sound is two falling notes.
 

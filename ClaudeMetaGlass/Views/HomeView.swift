@@ -1,5 +1,6 @@
 import CMGCore
 import SwiftUI
+import UIKit
 
 /// The Home screen.
 ///
@@ -42,6 +43,11 @@ struct HomeView: View {
         }
         .task(id: gatewayCheckCount) {
             await checkGateway()
+        }
+        // A screen lock during a turn would break it: the app has no background audio in Milestone 3.
+        // So the screen stays on while a turn runs, and may lock again in idle (ADR 0031).
+        .onChange(of: coordinator.isBusy, initial: true) { _, isBusy in
+            UIApplication.shared.isIdleTimerDisabled = isBusy
         }
         .sheet(isPresented: $showsSettings, onDismiss: { gatewayCheckCount += 1 }) {
             SettingsView(settings: composition.settings, tokens: composition.tokens)
