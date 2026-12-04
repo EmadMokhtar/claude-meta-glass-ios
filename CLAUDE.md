@@ -11,7 +11,7 @@ This is the iPhone app of Claude Meta Glass. It is written in Swift with SwiftUI
 
 ## Status
 
-Milestone 0 is done. Milestone 2 (audio path proof) has its code: the audio session, the audio engine, the cue sounds, the route line and the record-and-play-back test on the Home screen. Its hardware check on the iPhone with the glasses is still open. Next: Milestone 3 (voice loop).
+Milestones 0 and 2 are done. Milestone 2 (audio path proof) added the audio session, the audio engine, the cue sounds, the route line and the record-and-play-back test on the Home screen; its hardware check passed on 2026-12-04, and the app uses the `.default` audio mode (ADR 0016). Next: Milestone 3 (voice loop).
 
 ## Layout
 

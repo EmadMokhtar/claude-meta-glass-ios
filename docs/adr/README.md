@@ -23,3 +23,4 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0013](0013-audio-test-stops-on-route-loss-or-interruption.md) | Stop the audio test when the device goes away or a call starts | Accepted |
 | [0014](0014-stop-engine-before-deactivating-session.md) | Stop the audio engine before the session is deactivated | Accepted |
 | [0015](0015-prefer-first-hfp-input.md) | Prefer the first Bluetooth HFP input | Accepted |
+| [0016](0016-default-audio-mode.md) | Use the default audio mode | Accepted |

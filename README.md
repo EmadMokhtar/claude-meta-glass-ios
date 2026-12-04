@@ -10,7 +10,7 @@ This is a personal build, installed from Xcode. It is not for the App Store.
 
 Milestone 0 is done: the Xcode project definition, the app target, the `CMGKit` package with empty modules, and one unit test.
 
-Milestone 2 (audio path proof) has its code. The Home screen shows the current audio route and has a test that records 5 seconds and plays them back. The hardware check below is still open.
+Milestone 2 (audio path proof) is done. The hardware check passed on 4 December 2026 with Ray-Ban Meta Wayfarer glasses (see "Hardware results"). The Home screen shows the current audio route and has a test that records 5 seconds and plays them back.
 
 The full plan is in [`docs/PLAN.md`](docs/PLAN.md).
 Every decision, including each difference from the plan, is an ADR (architecture decision record) in [`docs/adr/`](docs/adr/README.md).
@@ -152,15 +152,20 @@ The iOS Simulator has no Bluetooth, so this check needs the iPhone and the glass
 7. Start the test again and fold the glasses while it records.
    - Expected: "Stopped: the audio device went away, for example the glasses were folded."
 
-Milestone 2 is done when steps 2, 3 and 5 pass.
+Milestone 2 is done when steps 2, 3 and 5 pass. They passed on 4 December 2026.
 
 ## Hardware results
 
 The plan marks some behaviour as **VERIFY**: it could not be confirmed from documentation. Each item is tested on the real iPhone and glasses. The result goes into this table.
 
+Test hardware, as reported by the owner: Ray-Ban Meta Wayfarer, model RW4012, Gen 2, firmware 130.2.
+
 | Item | Milestone | Result |
 | --- | --- | --- |
-| Audio mode: which gives better recognition with the glasses microphone, `.default` or `.voiceChat` | 2 | Not tested yet |
+| The glasses microphone appears as a Bluetooth HFP route when the session is active | 2 | Yes (2026-12-04). |
+| Folding and unfolding the glasses changes the route on the Home screen | 2 | Yes (2026-12-04): the audio moves between the glasses and the iPhone. |
+| The recording plays back in the glasses | 2 | Yes (2026-12-04), in `.default` mode. |
+| Audio mode: which gives better recognition with the glasses microphone, `.default` or `.voiceChat` | 2 | `.default` (2026-12-04). Playback test, three runs each: `.default` played back fully 3 of 3 times. `.voiceChat` played back fully once, once with the first half cut off, and once with no sound. `.voiceChat` ran without voice processing in the audio engine, so it was not a full test. Recognition quality itself is compared in Milestone 3. See [ADR 0016](docs/adr/0016-default-audio-mode.md). |
 | Trigger T2 (App Intent: Action Button or Shortcut), phone unlocked | 4 | Not tested yet |
 | Trigger T2 (App Intent: Action Button or Shortcut), phone locked | 4 | Not tested yet |
 | Trigger T3 (tap on the glasses as a media button), phone unlocked | 4 | Not tested yet |
