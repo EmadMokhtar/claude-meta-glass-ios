@@ -37,3 +37,10 @@ Newest at the bottom.
 | 2026-12-04 | A `Makefile` and `scripts/simulator-id.sh` were added. | They give Claude Code one command for each `xcodebuild` step, with no fixed simulator name. |
 | 2026-12-04 | `.claude/settings.json` registers the marketplace of Meta's `mwdat-ios` plugin and enables the plugin. | Every Claude Code session in this repository then offers the plugin that the plan requires. |
 | 2026-12-04 | `CMGCore` has the `TurnState` type from Milestone 0. | The one unit test of Milestone 0 then checks something from the plan. |
+| 2026-12-04 | The audio session option is `.allowBluetoothHFP`, checked in the iOS 27.2 SDK headers. | The plan asked to confirm the name; the old `.allowBluetooth` is deprecated. |
+| 2026-12-04 | The cue sounds are short sine tones made in code (`CueTone`), not sound files. | There are no files to ship or license, and a 5 ms fade stops the clicks. |
+| 2026-12-04 | The Milestone 2 test plays the three cues around the recording: start before it, confirm after it, end after the playback. | One button then checks all three cues on the glasses, with no extra buttons. |
+| 2026-12-04 | The Home screen has a mode switch (`default` or `voiceChat`) and a switch that keeps the audio session active. | The plan asks to compare the two modes, and a folded pair of glasses can only change the shown route while the session is active. |
+| 2026-12-04 | The audio test stops when the device in use goes away or a call interrupts it. Full handling of interruptions stays in Milestone 4. | Without this, a folded pair of glasses during the test could leave the playback waiting. |
+| 2026-12-04 | `AudioLoopback` has a `stop()` step, called before the session is deactivated. | iOS refuses to deactivate a session while the audio engine still runs. |
+| 2026-12-04 | When several Bluetooth HFP inputs exist, the app prefers the first one. | The plan names no rule, and a guess based on device names would be fragile. |

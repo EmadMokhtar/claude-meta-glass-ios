@@ -8,7 +8,9 @@ This is a personal build, installed from Xcode. It is not for the App Store.
 
 ## Status
 
-Milestone 0 is done: the Xcode project definition, the app target, the `CMGKit` package with empty modules, and one unit test. The app starts and shows its name and the state "idle".
+Milestone 0 is done: the Xcode project definition, the app target, the `CMGKit` package with empty modules, and one unit test.
+
+Milestone 2 (audio path proof) has its code. The Home screen shows the current audio route and has a test that records 5 seconds and plays them back. The hardware check below is still open.
 
 The full plan is in [`docs/PLAN.md`](docs/PLAN.md). Differences from the plan are in [`docs/decisions.md`](docs/decisions.md).
 
@@ -120,7 +122,7 @@ claude-meta-glass-ios/
 │   │   ├── CMGGateway/      gateway client, SSE parser
 │   │   ├── CMGTriggers/     one type per trigger source
 │   │   └── CMGGlasses/      the only module that imports Meta's toolkit
-│   └── Tests/CMGCoreTests/
+│   └── Tests/               CMGCoreTests, CMGAudioTests
 ├── Config/                  Debug.xcconfig, Release.xcconfig, Secrets.example.xcconfig
 ├── scripts/                 simulator-id.sh
 ├── docs/                    PLAN.md, decisions.md
@@ -128,6 +130,27 @@ claude-meta-glass-ios/
 ├── CLAUDE.md
 └── README.md
 ```
+
+## Milestone 2 hardware check
+
+The iOS Simulator has no Bluetooth, so this check needs the iPhone and the glasses. Before you start, pair the glasses with the iPhone in the Meta AI app and update their firmware.
+
+1. Install the app on the iPhone (see "Build and install"). Put the glasses on and open the app.
+   - Expected: the Home screen shows "The glasses are not the microphone" and "Input: none". This is correct: the audio session is not active yet.
+2. Turn on "Keep the audio session active".
+   - Expected: a green check and "Glasses microphone in use". Input and Output show the name of the glasses with "(Bluetooth HFP)". Music that was playing pauses or drops to call quality.
+3. With the switch still on, fold the glasses.
+   - Expected, within a few seconds: the orange warning comes back. Input changes to the iPhone microphone, Output to the iPhone earpiece. "Last route change: the device in use went away".
+4. Unfold the glasses and put them on.
+   - Expected: "Last route change: a device was connected". Write down whether the Bluetooth HFP route comes back by itself, or only after you turn the switch off and on.
+5. Turn the switch off. Choose `default`. Press "Record 5 seconds and play back". The first time, iOS asks for the microphone: allow it.
+   - Expected in the glasses: a rising beep, then "Recording. Speak now." on screen. Speak for 5 seconds. A short high beep. Then you hear your own voice in the glasses. Then a falling beep, and "Done." on screen.
+6. Choose `voiceChat` and repeat step 5.
+   - Write down which mode sounded clearer: `default` or `voiceChat`. The real recognition test comes in Milestone 3.
+7. Start the test again and fold the glasses while it records.
+   - Expected: "Stopped: the audio device went away, for example the glasses were folded."
+
+Milestone 2 is done when steps 2, 3 and 5 pass.
 
 ## Hardware results
 

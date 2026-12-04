@@ -10,7 +10,7 @@ This is the iPhone app of Claude Meta Glass. It is written in Swift with SwiftUI
 
 ## Status
 
-Milestone 0 is done: `project.yml`, the app target, the `CMGKit` package with empty modules, and one unit test. Next: Milestone 2 (audio path proof), then Milestone 3 (voice loop).
+Milestone 0 is done. Milestone 2 (audio path proof) has its code: the audio session, the audio engine, the cue sounds, the route line and the record-and-play-back test on the Home screen. Its hardware check on the iPhone with the glasses is still open. Next: Milestone 3 (voice loop).
 
 ## Layout
 
