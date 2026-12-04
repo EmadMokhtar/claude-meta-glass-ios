@@ -9,7 +9,7 @@ The plan uses the working name "Lookout". This table shows the names used here.
 | Plan name | Name here |
 | --- | --- |
 | Lookout (the app) | Claude Meta Glass (display name), `ClaudeMetaGlass` (Xcode target) |
-| `lookout/` (working folder) | `claude-meta-glass/` |
+| `lookout/` (working folder) | `CMG/`, for example `~/Projects/CMG` |
 | `lookout-gateway` | `claude-meta-glass-gateway` |
 | `lookout-ios` | `claude-meta-glass-ios` |
 | `LookoutKit` | `CMGKit` |
