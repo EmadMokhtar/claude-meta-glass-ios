@@ -19,7 +19,7 @@ final class TestClock: TurnClock {
         var now: Duration
         var lastID = 0
         var sleepers: [Sleeper] = []
-        var wakeTimes: [Duration] = []
+        var wokenDeadlines: [Duration] = []
     }
 
     /// What `sleep(for:)` does after it looked at the clock.
@@ -40,9 +40,10 @@ final class TestClock: TurnClock {
         state.withLock { $0.sleepers.count }
     }
 
-    /// The time of the clock at each wake-up by `advance(by:)`, in the order of the wake-ups.
-    var wakeTimes: [Duration] {
-        state.withLock { $0.wakeTimes }
+    /// The deadline of each sleeper that `advance(by:)` woke, in the order of the wake-ups.
+    /// A woken task does not run at once, so only this list shows the order of the wake-ups.
+    var wokenDeadlines: [Duration] {
+        state.withLock { $0.wokenDeadlines }
     }
 
     func now() -> Duration {
@@ -90,30 +91,27 @@ final class TestClock: TurnClock {
         }
     }
 
-    /// Moves the time forward and wakes every sleeper whose deadline has come, in the order of the deadlines,
-    /// as a real clock does. Before it wakes a sleeper, the time moves to that sleeper's deadline.
-    /// Sleepers with the same deadline wake in the order they started to sleep.
-    /// At the end, the time is the old time plus `duration`.
+    /// Moves the time forward by `duration` and wakes every sleeper whose deadline has come.
+    ///
+    /// It promises only the order of the wake-ups: in the order of the deadlines, and sleepers with the same
+    /// deadline in the order they started to sleep. The time moves to its end before the first wake-up, so a woken
+    /// task sees the final time, not its deadline. A woken task on the main actor, as in the tests, runs only
+    /// after this method has returned.
     func advance(by duration: Duration) {
-        let end = state.withLock { $0.now + duration }
-        while let sleeper = state.withLock({ Self.removeFirstDue(until: end, from: &$0) }) {
-            // Resumed outside the lock, so a woken task can use the clock at once.
+        let due = state.withLock { state in
+            state.now += duration
+            let now = state.now
+            // The ID of a sleeper grows with the start of its sleep, so it orders equal deadlines.
+            let due = state.sleepers
+                .filter { $0.deadline <= now }
+                .sorted { ($0.deadline, $0.id) < ($1.deadline, $1.id) }
+            state.sleepers.removeAll { $0.deadline <= now }
+            state.wokenDeadlines += due.map(\.deadline)
+            return due
+        }
+        // Resumed outside the lock, so a woken task can use the clock at once.
+        for sleeper in due {
             sleeper.continuation.resume()
         }
-        state.withLock { $0.now = end }
-    }
-
-    /// Removes the sleeper with the earliest deadline that is not after `end`, and moves the time to its deadline.
-    /// Returns nil when no deadline comes before `end`.
-    private static func removeFirstDue(until end: Duration, from state: inout State) -> Sleeper? {
-        // `min(by:)` keeps the first of equal deadlines, so equal deadlines wake in the order they started.
-        guard let index = state.sleepers.indices.min(by: { state.sleepers[$0].deadline < state.sleepers[$1].deadline }),
-              state.sleepers[index].deadline <= end else {
-            return nil
-        }
-        let sleeper = state.sleepers.remove(at: index)
-        state.now = max(state.now, sleeper.deadline)
-        state.wakeTimes.append(state.now)
-        return sleeper
     }
 }

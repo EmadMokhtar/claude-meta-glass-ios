@@ -59,6 +59,12 @@ final class FakeAudioSession: AudioSessionManaging {
         continuation.yield(event)
     }
 
+    /// Ends the events stream. The reader of `events` stops after it has read every event sent before,
+    /// so a test that waits for the reader knows that every event was handled.
+    func finishEvents() {
+        continuation.finish()
+    }
+
     func currentRoute() async -> AudioRoute {
         routeNow
     }

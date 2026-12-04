@@ -3,7 +3,8 @@ import Testing
 
 /// Tests of the thinking and speaking phases of `TurnCoordinator`: the rows of the "Turn state machine" table
 /// in docs/PLAN.md that start in thinking or speaking, the follow-up question, barge-in (the user interrupts
-/// the answer), the failures of the answer, and the times of "end of speech", "first text" and "first sound".
+/// the answer), the failures of the answer, the times of "end of speech", "first text" and "first sound", and the
+/// times of the last answer that stay while a follow-up question runs.
 // The time limit turns a test that waits forever into a failure.
 @Suite(.timeLimit(.minutes(1)))
 @MainActor
@@ -297,14 +298,23 @@ struct TurnCoordinatorSpeakingTests {
         }
     }
 
-    @Test func aCancelledStreamIsNotAFailure() async {
+    @Test func aCancellationErrorFromTheGatewayIsAFailure() async {
         await ask()
 
+        // Something outside the app cancelled the request, for example iOS. The coordinator did not cancel it,
+        // so the answer is lost and the user must hear that.
         gateway.finish(throwing: CancellationError())
 
-        await waitForTheNextQuestion()
-        #expect(coordinator.failure == nil)
-        #expect(!log.entries.contains("speaker.stop"))
+        await waitUntil { coordinator.state == .idle }
+        #expect(log.entries.suffix(6) == [
+            "startTurn(Hello)",
+            "speaker.stop",
+            "speak(Something went wrong. Please try again.)",
+            "speaker.wait",
+            "cue.stop",
+            "deactivate",
+        ])
+        #expect(coordinator.failure == .gateway(GatewayError(code: .unknown, message: String(describing: CancellationError()))))
     }
 
     @Test func anErrorWhileSpeakingStopsTheAnswerAndIsSpoken() async {
@@ -327,6 +337,8 @@ struct TurnCoordinatorSpeakingTests {
             "deactivate",
         ])
         #expect(coordinator.failure == .gateway(error))
+        // A failed answer is not the last answer. Its times stay in `timings`.
+        #expect(coordinator.lastAnswerTimings == nil)
     }
 
     // MARK: Times
@@ -390,5 +402,88 @@ struct TurnCoordinatorSpeakingTests {
         await waitUntil { coordinator.state == .thinking }
         // Measured from the start of the follow-up listening. From the trigger it would be 3.2 s.
         #expect(coordinator.timings == TurnTimings(endOfSpeech: .milliseconds(2_200)))
+
+        clock.advance(by: .seconds(1))
+        gateway.send(.delta("Hello there, how are"))
+        await waitUntil { coordinator.answer == "Hello there, how are" }
+        clock.advance(by: .milliseconds(500))
+        gateway.send(.delta(" you today? I am"))
+        await waitUntil { coordinator.state == .speaking }
+
+        // The first answer set its first text and first sound at 1 s. The follow-up records its own.
+        #expect(coordinator.timings == TurnTimings(
+            endOfSpeech: .milliseconds(2_200),
+            firstText: .milliseconds(3_200),
+            firstSound: .milliseconds(3_700)
+        ))
+    }
+
+    @Test func aLateSentenceStartOfAStoppedAnswerIsNotTheFirstSoundOfTheFollowUp() async {
+        // The audio of the first sentence has not started when barge-in stops the answer.
+        speaker.startsSentencesAtOnce = false
+        await ask()
+        streamTheAnswer()
+        await waitUntil { coordinator.state == .speaking }
+        coordinator.trigger()
+        await waitForTheNextQuestion()
+
+        // The start of the stopped sentence arrives late. The `Speaker` contract forbids this call,
+        // so this checks that the coordinator ignores it anyway.
+        speaker.onSentenceStarted?()
+        #expect(coordinator.timings?.firstSound == nil)
+
+        transcriber.send(.final("And tomorrow?"))
+        await waitUntil { coordinator.state == .thinking }
+        speaker.onSentenceStarted?()
+        #expect(coordinator.timings?.firstSound == nil)
+    }
+
+    // MARK: The times of the last answer
+
+    @Test func theTimesOfASpokenAnswerStayUntilTheNextAnswerEnds() async {
+        await ask()
+        clock.advance(by: .seconds(1))
+        gateway.send(.delta("Hello there, how are"))
+        await waitUntil { coordinator.answer == "Hello there, how are" }
+        clock.advance(by: .milliseconds(500))
+        gateway.send(.delta(" you today? I am"))
+        await waitUntil { coordinator.state == .speaking }
+        let firstAnswer = TurnTimings(endOfSpeech: .zero, firstText: .seconds(1), firstSound: .milliseconds(1_500))
+        #expect(coordinator.timings == firstAnswer)
+        // The answer has not ended yet.
+        #expect(coordinator.lastAnswerTimings == nil)
+
+        finishTheAnswer()
+        await waitForTheNextQuestion()
+
+        // The follow-up question starts new times. The times of the answer stay.
+        #expect(coordinator.timings == TurnTimings())
+        #expect(coordinator.lastAnswerTimings == firstAnswer)
+
+        transcriber.send(.final("And tomorrow?"))
+        await waitUntil { coordinator.state == .thinking }
+        clock.advance(by: .seconds(2))
+        streamTheAnswer()
+        await waitUntil { coordinator.state == .speaking }
+        // The second answer still plays.
+        #expect(coordinator.lastAnswerTimings == firstAnswer)
+
+        finishTheAnswer()
+        await waitForTheNextQuestion()
+
+        #expect(coordinator.lastAnswerTimings == TurnTimings(endOfSpeech: .zero, firstText: .seconds(2), firstSound: .seconds(2)))
+    }
+
+    @Test func theTimesOfAnAnswerStoppedByBargeInStay() async {
+        await ask()
+        clock.advance(by: .seconds(1))
+        streamTheAnswer()
+        await waitUntil { coordinator.state == .speaking }
+
+        coordinator.trigger()
+
+        await waitForTheNextQuestion()
+        #expect(coordinator.timings == TurnTimings())
+        #expect(coordinator.lastAnswerTimings == TurnTimings(endOfSpeech: .zero, firstText: .seconds(1), firstSound: .seconds(1)))
     }
 }

@@ -1,5 +1,6 @@
 import CMGCore
 import os
+import Testing
 
 // Fakes of the voice parts of a turn. They write to the same `CallLog` as the audio fakes,
 // so a test can check the order of all steps of a turn.
@@ -61,19 +62,23 @@ final class FakeTranscriber: Transcriber {
     }
 }
 
+/// A speaker that keeps the contract of `Speaker`: a sentence that `stopNow()` dropped never starts,
+/// and `stopNow()` ends only the wait that runs at that moment.
 @MainActor
 final class FakeSpeaker: Speaker {
     private let log: CallLog
     var onSentenceStarted: (@MainActor () -> Void)?
     /// When set, `waitUntilFinished()` waits at this gate after logging the call, like a long sentence.
     /// `stopNow()` opens it, because the real speaker returns from the wait when it is stopped.
-    /// When nil, `waitUntilFinished()` returns at once.
+    /// A wait that starts later waits at the gate again. When nil, `waitUntilFinished()` returns at once.
     var finishGate: Gate?
-    /// The queued sentences, in order.
+    /// Every queued sentence, in order. `stopNow()` does not remove them, so a test can see what was queued.
     private(set) var sentences: [String] = []
     /// When true, the audio of a sentence starts as soon as it is queued. When false, the test starts
     /// the audio with `startSentence()`, as when the real voice needs a moment.
     var startsSentencesAtOnce = true
+    /// The queued sentences whose audio has not started yet.
+    private var waitingSentences: [String] = []
 
     init(log: CallLog) {
         self.log = log
@@ -85,11 +90,19 @@ final class FakeSpeaker: Speaker {
         sentences.append(sentence)
         if startsSentencesAtOnce {
             onSentenceStarted?()
+        } else {
+            waitingSentences.append(sentence)
         }
     }
 
-    /// Starts the audio of a queued sentence: calls `onSentenceStarted`.
-    func startSentence() {
+    /// Starts the audio of the next queued sentence: calls `onSentenceStarted`.
+    /// Records a test issue when no sentence waits, for example because `stopNow()` dropped it.
+    func startSentence(sourceLocation: SourceLocation = #_sourceLocation) {
+        guard !waitingSentences.isEmpty else {
+            Issue.record("No queued sentence waits to start.", sourceLocation: sourceLocation)
+            return
+        }
+        waitingSentences.removeFirst()
         onSentenceStarted?()
     }
 
@@ -100,8 +113,10 @@ final class FakeSpeaker: Speaker {
         }
     }
 
+    /// Drops the sentences that have not started, and ends the wait that runs now.
     func stopNow() {
         log.append("speaker.stop")
+        waitingSentences.removeAll()
         finishGate?.open()
     }
 }

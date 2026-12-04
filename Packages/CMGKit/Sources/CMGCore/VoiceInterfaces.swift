@@ -21,18 +21,26 @@ public protocol Transcriber: AnyObject {
 }
 
 /// Speaks the answer, one sentence at a time.
+///
+/// `TurnCoordinator` depends on this contract, so every speaker must keep it:
+/// - `waitUntilFinished()` returns when every sentence enqueued so far has finished playing,
+///   or when `stopNow()` was called.
+/// - A wait that starts after `stopNow()` waits for the sentences enqueued after it.
+/// - After `stopNow()`, a sentence that it stopped or dropped never ends a later wait and never calls
+///   `onSentenceStarted`, also when its audio started on another thread just before `stopNow()`.
 @MainActor
 public protocol Speaker: AnyObject {
     /// Called when the audio of a sentence starts to play. The first call marks the first sound.
+    /// After `stopNow()`, it is never called for a sentence that `stopNow()` stopped or dropped.
     var onSentenceStarted: (@MainActor () -> Void)? { get set }
 
     /// Adds a sentence to the end of the queue.
     func enqueue(_ sentence: String)
 
-    /// Returns when every queued sentence has been spoken, or when `stopNow()` was called.
+    /// Returns when every sentence enqueued so far has finished playing, or when `stopNow()` was called.
     func waitUntilFinished() async
 
-    /// Stops the current sentence and drops the queue.
+    /// Stops the current sentence and drops the queue. A wait that runs now returns.
     func stopNow()
 }
 

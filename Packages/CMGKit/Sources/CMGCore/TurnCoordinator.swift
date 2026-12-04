@@ -28,7 +28,8 @@ public struct ListeningLimits: Sendable {
 ///
 /// A turn can hold several questions. After an answer, and after barge-in (the user interrupts the
 /// answer), the turn listens for a follow-up question (ADR 0023). The turn ends when the user says
-/// nothing, presses the button while the app listens, or something fails.
+/// nothing, presses the button while the app listens, or something fails. An audio interruption or a
+/// lost route stops the turn at once, in any state (see `observeAudioSession()`).
 ///
 /// The timers of the listening phase run here, on the injected clock, and not in the
 /// transcriber (ADR 0020). Every question sends the same session ID (ADR 0021).
@@ -42,6 +43,13 @@ public final class TurnCoordinator {
     public private(set) var answer = ""
     /// The times of the current question. Nil before the first turn.
     public private(set) var timings: TurnTimings?
+    /// The times of the last answer that was spoken. They stay while a follow-up question records new
+    /// `timings`, so the Home screen can still show them.
+    ///
+    /// Set when an answer ends: spoken to the end, stopped by barge-in, or stopped by an interruption or
+    /// a lost route. An answer that failed, or that ended before its first sentence, does not change it.
+    /// Nil before the first answer.
+    public private(set) var lastAnswerTimings: TurnTimings?
     /// Why the last turn failed. Nil while a turn runs and after a turn without failure.
     public private(set) var failure: TurnFailure?
 
@@ -68,6 +76,8 @@ public final class TurnCoordinator {
     /// The clock time when the listening of the current question started: the trigger for the
     /// first question of a turn. Every value in `timings` is measured from it.
     @ObservationIgnored private var turnStart: Duration = .zero
+    /// Why the audio session stopped the running turn, or nil. The turn's cleanup reads it.
+    @ObservationIgnored private var sessionStop: SessionStop?
 
     /// Creates the coordinator. The app creates one per launch.
     ///
@@ -137,9 +147,15 @@ public final class TurnCoordinator {
 
     /// Reads the route changes and interruptions of the audio session until the calling task
     /// is cancelled. Start it once, for example in `.task`.
+    ///
+    /// An interruption (a phone call, or another app took the audio) or a lost route (the device in
+    /// use went away, for example the glasses were folded) stops a running turn at once: "a phone call
+    /// always wins". Every other event changes nothing.
     public func observeAudioSession() async {
-        for await _ in session.events {
-            // Task 7 stops the turn here on an interruption or a lost route.
+        // Subscribe before anything else, so no event is lost.
+        let events = session.events
+        for await event in events {
+            handle(event)
         }
     }
 
@@ -168,6 +184,7 @@ public final class TurnCoordinator {
         self.failure = failure
         state = .idle
         turnTask = nil
+        sessionStop = nil
     }
 
     /// Runs the turn and releases the session. Returns why the turn failed, or nil.
@@ -194,9 +211,12 @@ public final class TurnCoordinator {
 
         // The engine stops before the session is released (ADR 0014).
         cues.stop()
-        // When iOS refuses, the session stays active. The next turn activates it again and
-        // releases it at its end, so nothing else needs to happen here.
-        try? await session.deactivate()
+        // After an interruption iOS has already deactivated the session.
+        if sessionStop != .interrupted {
+            // When iOS refuses, the session stays active. The next turn activates it again and
+            // releases it at its end, so nothing else needs to happen here.
+            try? await session.deactivate()
+        }
         return failure
     }
 
@@ -269,6 +289,11 @@ public final class TurnCoordinator {
             }
             state = .thinking
             let failure = await receiveAnswer(to: TurnRequest(sessionID: sessionID, text: text, locale: locale))
+            // A spoken answer ended: to its end, by barge-in, or because the turn was stopped. Its times
+            // stay, because the next question starts new ones.
+            if failure == nil, state == .speaking {
+                lastAnswerTimings = timings
+            }
             guard !Task.isCancelled else {
                 return .endTurn(nil)
             }
@@ -338,8 +363,9 @@ public final class TurnCoordinator {
                 }
             }
         } catch {
-            // Barge-in cancels the request. That is not a failure.
-            if error is CancellationError || Task.isCancelled {
+            // Barge-in or a stopped turn cancels this task and the request. That is not a failure.
+            // A cancellation from somewhere else, for example iOS, lost the answer: it is a failure like any other.
+            if Task.isCancelled {
                 return nil
             }
             // A gateway error has its own sentence. Any other error gets the general sentence.
@@ -374,6 +400,47 @@ public final class TurnCoordinator {
     private func speak(_ sentence: String) async {
         speaker.enqueue(sentence)
         await speaker.waitUntilFinished()
+    }
+
+    // MARK: Audio session events
+
+    /// Why the audio session stopped the running turn.
+    private enum SessionStop {
+        /// A phone call or another app took the audio. iOS has already deactivated the session.
+        case interrupted
+        /// The device in use went away, for example the glasses were folded. The session is still active.
+        case routeLost
+    }
+
+    private func handle(_ event: AudioSessionEvent) {
+        switch event {
+        case .interruptionBegan:
+            stopTurn(because: .interrupted)
+        case .routeChanged(_, reason: .oldDeviceUnavailable):
+            stopTurn(because: .routeLost)
+        case .routeChanged, .interruptionEnded:
+            // A new device or another route change does not stop the turn. After an interruption
+            // the user starts a new turn, so its end changes nothing either.
+            break
+        }
+    }
+
+    /// Stops the running turn at once. Nothing more is spoken, because the glasses may not play it any more,
+    /// and no failure is set.
+    ///
+    /// The turn task then cleans up as for every other end of a turn: it stops the engine, releases the session
+    /// unless iOS has done it already, and goes to idle. So the state stays busy until the session is released,
+    /// and a new turn cannot start while the old one still releases it.
+    private func stopTurn(because reason: SessionStop) {
+        // In idle there is nothing to stop. A turn that an event has stopped already is not stopped again.
+        guard let turnTask, sessionStop == nil else {
+            return
+        }
+        sessionStop = reason
+        // The voice stops first, also an error sentence.
+        speaker.stopNow()
+        // This cancels the transcriber, the answer stream and a cue that plays.
+        turnTask.cancel()
     }
 
     // MARK: Listening

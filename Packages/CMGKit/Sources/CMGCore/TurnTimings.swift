@@ -1,6 +1,7 @@
-/// The times of one turn, measured from the moment of the trigger.
+/// The times of one question, measured from the start of that question's listening: the trigger for the
+/// first question of a turn, and the end of the last answer for a follow-up question (ADR 0023).
 /// Milestone 3 shows them on the Home screen, to check the latency goal of the plan.
-/// A value is nil until the turn has reached that point.
+/// A value is nil until the question has reached that point.
 public struct TurnTimings: Sendable, Equatable {
     /// When the user stopped speaking.
     public var endOfSpeech: Duration?
