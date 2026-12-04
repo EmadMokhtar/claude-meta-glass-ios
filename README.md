@@ -210,6 +210,7 @@ Keychain items stay on the phone when you delete the app. If you delete the app 
 9. Ask a question in one go, for example "Why is the sky blue?"
    - Expected: your words appear under "You said" while you speak. About a second after you stop, you hear the confirm sound, and the state changes to "thinking".
    - Write down if the text under "You said" matches your words. This is the recognition test with the glasses microphone.
+   - Write down if the first question after Talk is lost or cut off (the input can move to the glasses a moment after the session starts).
 10. Wait for the answer.
     - Expected: you hear the answer in the glasses, one sentence after another. The text fills in under "Answer". The state is "speaking" and the button says "Interrupt".
 11. Press nothing. When the answer is finished, wait for the start sound. Then say, within 6 seconds: "Say that again in one short sentence."
@@ -236,8 +237,9 @@ Keychain items stay on the phone when you delete the app. If you delete the app 
 
 18. Open Settings. Type `wrong` in the token field, tap "Save token", and tap "Done".
     - Expected: "A token is saved" (the new token replaced the old one). "Gateway: reachable" stays, because the health check sends no token.
-19. Press "Talk" and ask a question.
+19. Start music in another app. Press "Talk" and ask a question.
     - Expected: after the confirm sound you hear "The gateway token is wrong. Check it in Settings." The same sentence shows in red on the screen. The state goes back to "idle". The app does not listen again.
+    - Check that music returns to normal quality after the error sentence. The music pauses during the turn. If it does not play again by itself after the turn, start it again. Write down if it plays at call quality (thin and muffled).
 20. Open Settings. Enter the right token, tap "Save token", and tap "Done".
 21. Press "Talk" and ask a question.
     - Expected: you hear the answer again. The new token worked at once, with no restart of the app.
