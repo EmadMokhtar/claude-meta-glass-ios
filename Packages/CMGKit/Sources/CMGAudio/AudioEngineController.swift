@@ -2,11 +2,13 @@ import AVFAudio
 import CMGCore
 
 /// Errors of `AudioEngineController`. The text appears on the Home screen.
-enum AudioEngineError: Error, CustomStringConvertible {
+enum AudioEngineError: Error, Equatable, CustomStringConvertible {
     case noInput
     case nothingRecorded
     case cueUnavailable
     case engineStopped
+    /// This many parts of the recording could not be copied, so the recording has gaps.
+    case recordingHasGaps(Int)
 
     var description: String {
         switch self {
@@ -14,6 +16,7 @@ enum AudioEngineError: Error, CustomStringConvertible {
         case .nothingRecorded: "Nothing was recorded."
         case .cueUnavailable: "The cue sound could not be made."
         case .engineStopped: "iOS stopped the audio engine twice, probably because the route changed."
+        case let .recordingHasGaps(count): "\(count) parts of the recording could not be copied, so it has gaps."
         }
     }
 }
@@ -79,6 +82,10 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
             input.removeTap(onBus: 0)
             guard graph.engine.isRunning else {
                 throw AudioEngineError.engineStopped
+            }
+            // A recording with gaps would make the hardware check look like a glasses problem.
+            guard store.failedCopies == 0 else {
+                throw AudioEngineError.recordingHasGaps(store.failedCopies)
             }
             recording = store.buffers()
         }
@@ -211,9 +218,7 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
     /// would stop the app when the audio thread calls it.
     private nonisolated static func tapBlock(writingTo store: RecordingStore) -> AVAudioNodeTapBlock {
         { buffer, _ in
-            if let copy = buffer.deepCopy() {
-                store.append(copy)
-            }
+            store.add(copyOf: buffer)
         }
     }
 }
@@ -225,10 +230,33 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
 final class RecordingStore: @unchecked Sendable {
     private let lock = NSLock()
     private var collected: [AVAudioPCMBuffer] = []
+    private var failures = 0
 
-    func append(_ buffer: AVAudioPCMBuffer) {
+    /// Keeps a copy of the buffer. An empty buffer is skipped: it carries no sound.
+    /// A buffer that cannot be copied is counted, because it leaves a gap.
+    func add(copyOf buffer: AVAudioPCMBuffer) {
+        guard buffer.frameLength > 0 else {
+            return
+        }
+        guard let copy = buffer.deepCopy() else {
+            recordFailedCopy()
+            return
+        }
         lock.withLock {
-            collected.append(buffer)
+            collected.append(copy)
+        }
+    }
+
+    func recordFailedCopy() {
+        lock.withLock {
+            failures += 1
+        }
+    }
+
+    /// How many buffers could not be copied.
+    var failedCopies: Int {
+        lock.withLock {
+            failures
         }
     }
 
