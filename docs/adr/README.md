@@ -27,3 +27,5 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0017](0017-rebuild-engine-and-retry-once.md) | Rebuild the audio engine and run the step once more after iOS stops it | Accepted |
 | [0018](0018-sentence-boundary-rules.md) | Sentence boundary rules of the chunker, and the chunker lives in CMGCore | Accepted |
 | [0019](0019-gateway-configuration-read-per-request.md) | The gateway client reads its configuration on every request | Accepted |
+| [0020](0020-timers-in-the-coordinator.md) | The coordinator runs the listening timers | Accepted |
+| [0021](0021-session-id-per-launch.md) | One session ID per app launch | Accepted |
