@@ -12,6 +12,8 @@ Milestone 0 is done: the Xcode project definition, the app target, the `CMGKit` 
 
 Milestone 2 (audio path proof) is done. The hardware check passed on 4 December 2026 with Ray-Ban Meta Wayfarer glasses (see "Hardware results"). The Home screen shows the current audio route and has a test that records 5 seconds and plays them back.
 
+Milestone 3 (voice loop): the code is done and has unit tests. You press Talk, ask a question, and the app speaks the answer in the glasses. Then it listens for a follow-up question. The Settings screen holds the gateway address, the gateway token (in the Keychain) and the language. The hardware check is open: nobody has tried the voice loop on the iPhone with the glasses yet. See "Milestone 3 hardware check". After the check, the next step is Milestone 4 (a hands-free trigger that works in the background).
+
 The full plan is in [`docs/PLAN.md`](docs/PLAN.md).
 Every decision, including each difference from the plan, is an ADR (architecture decision record) in [`docs/adr/`](docs/adr/README.md).
 The mapping from the plan's names to the names in the code is in [`docs/decisions.md`](docs/decisions.md).
@@ -96,11 +98,26 @@ claude plugin install mwdat-ios@mwdat-ios-marketplace
 
 ## Connect the app to the gateway
 
-This works from Milestone 3. Start the gateway first. Its README explains how.
+This works from Milestone 3. Start the gateway first: in the gateway repository, run `just run`. Its README explains the one-time set-up.
 
-1. On the Mac, run `ipconfig getifaddr en0`. It prints the Mac's address on the Wi-Fi network.
-2. In the app, open Settings. Enter `http://<that address>:8080` and the gateway token.
-3. The Home screen shows "gateway: reachable".
+1. On the Mac, run `ipconfig getifaddr en0`. It prints the Mac's address on the Wi-Fi network. If it prints nothing, the Wi-Fi interface may have another name, for example `en1`.
+2. On the iPhone, open the app. Tap the gear button at the top right of the Home screen. The Settings screen opens.
+3. Under "Gateway address", enter `http://<that address>:8080`. The app adds `http://` when you leave it out.
+4. Under "Gateway token", enter the token of the gateway. It is the gateway's `GATEWAY_TOKEN` setting. The gateway README shows how to print it.
+5. Tap "Save token". The app keeps the token in the Keychain (the iOS store for secrets) and never shows it again. The text under the field changes to "A token is saved".
+6. Under "Language", check the language that you speak. It starts as the language of the phone with its region, for example `en-US` ([ADR 0029](docs/adr/0029-default-speech-language.md)).
+7. Tap "Done". The Home screen checks the gateway and shows one of these lines:
+
+| Line on the Home screen | What it means | What to do |
+| --- | --- | --- |
+| Gateway: reachable (green) | The gateway answered `GET /healthz` with status 200. The check sends no token, so it does not prove that the token is right. | Nothing. |
+| Gateway: not reachable (red) | No answer within 5 seconds, or another status. | Check that `just run` is running, the address, and that the phone and the Mac are on the same Wi-Fi network. Check "Local Network" for the app in iOS Settings, Privacy and Security. |
+| Gateway: not set up (orange) | No token is saved, or the address cannot work. | Open Settings and fill in both fields. |
+| Gateway: checking… | The check is running. | Wait. |
+
+The app checks the gateway when the Home screen opens and every time Settings closes.
+
+The first time, iOS asks to allow "Local Network". Allow it, or the app cannot reach the gateway ([ADR 0025](docs/adr/0025-local-network-key-in-milestone-3.md)). The first time you press Talk, iOS asks for the microphone and for speech recognition.
 
 The phone and the Mac must be on the same Wi-Fi network. For the camera over Wi-Fi (Milestone 5), the gateway needs a public HTTPS address. See "Why the gateway must be public" in the plan.
 
@@ -110,24 +127,26 @@ The phone and the Mac must be on the same Wi-Fi network. For the camera over Wi-
 claude-meta-glass-ios/
 ├── project.yml              XcodeGen input; the .xcodeproj is generated, not committed
 ├── ClaudeMetaGlass/         the app target (SwiftUI)
-│   ├── ClaudeMetaGlassApp.swift
+│   ├── ClaudeMetaGlassApp.swift   the entry point, and AppComposition, which builds the real parts
 │   ├── Info.plist
 │   ├── ClaudeMetaGlass.entitlements
 │   ├── Assets.xcassets
-│   └── Views/               HomeView; later SettingsView and DebugView
+│   └── Views/               HomeView, TalkSection (talk button, transcript, answer, times),
+│                            SettingsView (address, token, language), AudioCheckSection; later DebugView
 ├── Packages/CMGKit/         local Swift package, no user interface, unit-tested
 │   ├── Package.swift
 │   ├── Sources/
-│   │   ├── CMGCore/         state machine, protocols, models
-│   │   ├── CMGAudio/        audio session, route monitor, cue sounds
-│   │   ├── CMGSpeech/       transcriber, speaker, sentence chunker
-│   │   ├── CMGGateway/      gateway client, SSE parser
+│   │   ├── CMGCore/         turn coordinator (state machine), sentence chunker, settings, protocols, models
+│   │   ├── CMGAudio/        audio session, audio engine, route monitor, cue sounds
+│   │   ├── CMGSpeech/       transcriber, speaker, languages
+│   │   ├── CMGGateway/      gateway client, SSE parser, Keychain token store
 │   │   ├── CMGTriggers/     one type per trigger source
 │   │   └── CMGGlasses/      the only module that imports Meta's toolkit
-│   └── Tests/               CMGCoreTests, CMGAudioTests
+│   └── Tests/               CMGCoreTests, CMGAudioTests, CMGGatewayTests, CMGSpeechTests
 ├── Config/                  Debug.xcconfig, Release.xcconfig, Secrets.example.xcconfig
 ├── scripts/                 simulator-id.sh
-├── docs/                    PLAN.md, adr/ (decisions), decisions.md (name mapping)
+├── docs/                    PLAN.md, adr/ (decisions), decisions.md (name mapping),
+│                            superpowers/plans/ (implementation plans)
 ├── Makefile
 ├── CLAUDE.md
 └── README.md
@@ -154,6 +173,121 @@ The iOS Simulator has no Bluetooth, so this check needs the iPhone and the glass
 
 Milestone 2 is done when steps 2, 3 and 5 pass. They passed on 4 December 2026.
 
+## Milestone 3 hardware check
+
+The iOS Simulator has no Bluetooth audio, so this check needs the iPhone and the glasses. Before you start:
+
+- Pair the glasses with the iPhone in the Meta AI app. Put them on.
+- Start the gateway on the Mac: run `just run` in the gateway repository. The phone and the Mac must be on the same Wi-Fi network.
+- Install the app on the iPhone from Xcode (see "Build and install"). Do not use an unsigned simulator build: it cannot use the Keychain, and saving the token fails with error -34018.
+- Connect the app to the gateway (see "Connect the app to the gateway"). The Home screen must show "Gateway: reachable".
+- Set Auto-Lock to 5 minutes or Never (Settings, Display & Brightness, Auto-Lock). Do not lock the phone during a turn; locked-phone use is Milestone 4. The app keeps the screen on while a turn runs, and lets it lock again when the turn ends ([ADR 0031](docs/adr/0031-keep-the-screen-awake-during-a-turn.md)).
+
+Write each result in "Hardware results". The cues sound like this: the start sound is two rising notes, the confirm sound is one short high note, and the end sound is two falling notes.
+
+### A. Settings and the Keychain
+
+1. Open Settings with the gear button.
+   - Expected: "A token is saved" shows under the token field. Language shows the language of the phone with its region, for example "English (United States) (en-US)", with no warning under it.
+2. Tap "Done". Close the app: open the app switcher and swipe the app away.
+3. Open the app again.
+   - Expected: "Gateway: reachable" shows, and you typed nothing. The app read the token from the Keychain.
+4. Open Settings.
+   - Expected: "A token is saved".
+5. Tap "Delete token".
+   - Expected: "No token saved" shows, and the "Delete token" button goes away.
+6. Tap "Done".
+   - Expected: "Gateway: not set up" (orange).
+7. Open Settings. Enter the token, tap "Save token", and tap "Done".
+   - Expected: "A token is saved" shows, and after "Done" the Home screen shows "Gateway: reachable".
+
+Keychain items stay on the phone when you delete the app. If you delete the app and install it again, Settings can still show "A token is saved". This is normal. Tap "Delete token" to remove it.
+
+### B. The voice loop
+
+8. Put the glasses on. On the Home screen, press "Talk". The first time, iOS asks for the microphone and then for speech recognition. Allow both.
+   - Expected: you hear the start sound in the glasses. The button says "Stop" and the state line says "State: listening".
+9. Ask a question in one go, for example "Why is the sky blue?"
+   - Expected: your words appear under "You said" while you speak. About a second after you stop, you hear the confirm sound, and the state changes to "thinking".
+   - Write down if the text under "You said" matches your words. This is the recognition test with the glasses microphone.
+   - Write down if the first question after Talk is lost or cut off (the input can move to the glasses a moment after the session starts).
+10. Wait for the answer.
+    - Expected: you hear the answer in the glasses, one sentence after another. The text fills in under "Answer". The state is "speaking" and the button says "Interrupt".
+11. Press nothing. When the answer is finished, wait for the start sound. Then say, within 6 seconds: "Say that again in one short sentence."
+    - Expected: the start sound comes by itself, right after the last sentence. The state changes from "speaking" to "listening". The old text under "You said" and "Answer" goes away. The new answer repeats the first one in one sentence, because the gateway keeps the conversation.
+    - If the state stays on "speaking" after the last sentence, write it down. It means that the speaker did not report the end of a sentence.
+12. When the answer is finished, wait for the start sound. Ask: "Explain how a bicycle works in six sentences." While the voice speaks, press "Interrupt".
+    - Expected: the voice stops at once, in the middle of a sentence. You hear the start sound, and the state changes to "listening".
+13. Ask a short new question, for example "What is two plus two?"
+    - Expected: you hear the answer. Its first sentence plays right after the interruption, and the old answer does not continue.
+14. When the answer is finished, wait for the start sound. Say nothing for 6 seconds.
+    - Expected: after about 6 seconds you hear the end sound. No sentence is spoken and no red text shows. The state goes back to "idle", and the button says "Talk".
+15. Press "Talk", ask a short question, and wait until the answer has been spoken.
+16. Look at "Time of the last answer" under the answer.
+    - Expected: four rows with seconds, for example `1.84 s`:
+      - "Speech": from the press of "Talk" to the moment the app treated your question as final. For a follow-up question it counts from the end of the last answer. It includes the start sound.
+      - "End of speech → first text": the wait for the gateway. It includes the confirm sound, which plays before the question is sent. Plan target: under 1.0 s.
+      - "First text → first sound": the time until the voice starts. Plan target: under 0.8 s.
+      - "End of speech → first sound": target under 1.8 s — the plan's 3 s total minus the 1.2 s silence wait. The screen says so under the row.
+    - When you stop speaking, the app waits 1.2 s of silence before it treats the question as final. The rows count from after that wait. So the delay that you feel is about 1.2 s longer than the last row, and the plan's 3 s total is met when the last row is under 1.8 s ([ADR 0030](docs/adr/0030-times-on-screen.md)).
+    - The values stay on the screen after the turn ends. The next spoken answer replaces them. An answer that fails, that has no sentence, or that you stop before you hear it, leaves the values of the last spoken answer.
+17. Do steps 15 and 16 two more times. Write down the four values of each of the three answers.
+
+### C. Failures
+
+18. Open Settings. Type `wrong` in the token field, tap "Save token", and tap "Done".
+    - Expected: "A token is saved" (the new token replaced the old one). "Gateway: reachable" stays, because the health check sends no token.
+19. Start music in another app. Press "Talk" and ask a question.
+    - Expected: after the confirm sound you hear "The gateway token is wrong. Check it in Settings." The same sentence shows in red on the screen. The state goes back to "idle". The app does not listen again.
+    - Check that music returns to normal quality after the error sentence. The music pauses during the turn. If it does not play again by itself after the turn, start it again. Write down if it plays at call quality (thin and muffled).
+20. Open Settings. Enter the right token, tap "Save token", and tap "Done".
+21. Press "Talk" and ask a question.
+    - Expected: you hear the answer again. The new token worked at once, with no restart of the app.
+22. When the answer is finished, wait for the start sound. Press "Stop".
+    - Expected: no sound. The state goes back to "idle", and the button says "Talk".
+23. Stop the gateway: press Control-C in the terminal where `just run` runs. In the app, open Settings and tap "Done".
+    - Expected: "Gateway: not reachable" (red).
+24. Press "Talk" and ask a question. When the error sentence starts, press the button at once.
+    - Expected: after the confirm sound the error sentence "I can't reach the gateway." starts, and the button says "Interrupt". Your press stops the sentence at once ([ADR 0032](docs/adr/0032-trigger-and-error-sentence-while-thinking.md)). The same sentence shows in red on the screen. The state goes back to "idle".
+25. Start the gateway again with `just run`. In the app, open Settings and tap "Done".
+    - Expected: "Gateway: reachable".
+26. Turn off the network of the phone: in the Control Center, turn off Wi-Fi and mobile data. Leave Bluetooth on, so the glasses stay connected. Do not use Airplane mode: it turns Bluetooth off.
+    - Expected: the Wi-Fi and mobile data buttons are off. Bluetooth stays on.
+27. Press "Talk" and ask a question.
+    - Expected: after the confirm sound you hear "I can't reach the gateway." The same sentence shows in red on the screen. The state goes back to "idle".
+    - If iOS waits for the network instead of failing at once, the same sentence comes after a wait of up to about 20 seconds: the app gives up when no answer comes for 20 seconds ([ADR 0026](docs/adr/0026-gateway-stream-failure-rules.md)). Write down how long you waited.
+    - If you hear "Something went wrong. Please try again." and no confirm sound, speech recognition for your language needs the network. Write it down. Step 24 still tests the gateway error.
+28. Turn on Wi-Fi and mobile data again. Wait until the phone is back on the Wi-Fi network. In the app, open Settings and tap "Done".
+    - Expected: "Gateway: reachable".
+
+### D. Interruptions and the audio check
+
+29. Press "Talk", ask "Explain how a bicycle works in six sentences.", and fold the glasses while the voice speaks.
+    - Expected, within a few seconds: the voice stops. The state goes back to "idle". No sentence is spoken and no red text shows.
+30. Unfold the glasses and put them on. Press "Talk" and ask a short question.
+    - Expected: the start sound and the answer play in the glasses. If they play on the phone, write it down: the glasses did not come back as the route.
+31. When the answer is finished, wait for the start sound. Ask "Explain how a bicycle works in six sentences." Call the iPhone from another phone while the voice speaks.
+    - Expected: the voice stops when the call comes in, at the latest when you answer it. The state goes back to "idle". No red text shows. The call works as usual.
+32. End the call. Press "Talk" and ask a short question.
+    - Expected: the turn works as usual.
+33. When the answer is finished, wait for the start sound. Press "Stop".
+34. Scroll down to "Audio check". Turn on "Keep the audio session active".
+    - Expected: the "Talk" button turns grey. A hint under it says: Turn off "Keep the audio session active" to talk.
+35. Turn the switch off.
+    - Expected: the "Talk" button is on again, and the hint is gone.
+36. Press "Talk". Scroll down to "Audio check" while the app listens.
+    - Expected: the controls of the audio check are grey until the turn ends. The audio check and a voice turn cannot share the microphone ([ADR 0028](docs/adr/0028-input-bus-ownership.md)). Press "Stop" to end the turn.
+
+Milestone 3 is done when the steps for these points pass, and the time is written down:
+
+- Ask a question and hear the answer in the glasses (steps 8 to 10).
+- A follow-up question works without pressing again (step 11).
+- "Interrupt" stops the voice at once (step 12).
+- With the network off (and with the gateway stopped), you hear a short error sentence: "I can't reach the gateway." (steps 27 and 24), at once or after at most about 20 seconds.
+- The time from end of speech to first sound is measured, with a target under 1.8 s — the plan's 3 s total minus the 1.2 s silence wait (steps 15 to 17).
+
+In the iOS Simulator, the audio engine can stop the app with an audio-service timeout when the audio service of the Mac is stuck. This happened on 4 December 2026, also with the Milestone 2 build, so it is not a bug of the app. Restarting the audio service (`sudo killall coreaudiod` stops it, and macOS starts it again) or restarting the Mac should fix it.
+
 ## Hardware results
 
 The plan marks some behaviour as **VERIFY**: it could not be confirmed from documentation. Each item is tested on the real iPhone and glasses. The result goes into this table.
@@ -166,6 +300,19 @@ Test hardware, as reported by the owner: Ray-Ban Meta Wayfarer, model RW4012, Ge
 | Folding and unfolding the glasses changes the route on the Home screen | 2 | Yes (2026-12-04): the audio moves between the glasses and the iPhone. |
 | The recording plays back in the glasses | 2 | Yes (2026-12-04), in `.default` mode. |
 | Audio mode: which gives better recognition with the glasses microphone, `.default` or `.voiceChat` | 2 | `.default` (2026-12-04). Playback test, three runs each: `.default` played back fully 3 of 3 times. `.voiceChat` played back fully once, once with the first half cut off, and once with no sound. `.voiceChat` ran without voice processing in the audio engine, so it was not a full test. Re-test after the engine fix ([ADR 0017](docs/adr/0017-rebuild-engine-and-retry-once.md)), same day: `.default` 3 of 3, `.voiceChat` 2 of 3. Recognition quality itself is compared in Milestone 3. See [ADR 0016](docs/adr/0016-default-audio-mode.md). |
+| Time from the end of speech to the first sound of the answer (target under 1.8 s — the plan's 3 s total minus the 1.2 s silence wait). Write the four time values of three answers here. | 3 | Not tested yet |
+| A follow-up question works without pressing Talk again (start sound, then speak within 6 s) | 3 | Not tested yet |
+| "Interrupt" during the answer stops the voice at once, and the app listens again | 3 | Not tested yet |
+| With the network off (Wi-Fi and mobile data off), the app says "I can't reach the gateway.", at once or after at most about 20 seconds. Write down how long the wait was. | 3 | Not tested yet |
+| With the gateway stopped, the app says "I can't reach the gateway." | 3 | Not tested yet |
+| A wrong token gives "The gateway token is wrong. Check it in Settings." | 3 | Not tested yet |
+| The token stays in the Keychain after the app restarts, and "Delete token" removes it | 3 | Not tested yet |
+| Folding the glasses during an answer stops the turn, with no sentence and no error text | 3 | Not tested yet |
+| A phone call during a turn stops the turn, with no sentence and no error text | 3 | Not tested yet |
+| The callbacks of the speech synthesiser name the same `AVSpeechUtterance` (the object of one sentence) that the app gave it. So every sentence is spoken, and the app listens again after the answer, with no hang | 3 | Not tested yet |
+| A sentence plays right after an interruption (after the voice was stopped at once, the next sentence is spoken) | 3 | Not tested yet |
+| Speech recognition works with the glasses microphone (Bluetooth HFP, 8 or 16 kHz), in `.default` mode ([ADR 0016](docs/adr/0016-default-audio-mode.md)) | 3 | Not tested yet |
+| Saying nothing for 6 s ends the turn with the end sound and no error sentence | 3 | Not tested yet |
 | Trigger T2 (App Intent: Action Button or Shortcut), phone unlocked | 4 | Not tested yet |
 | Trigger T2 (App Intent: Action Button or Shortcut), phone locked | 4 | Not tested yet |
 | Trigger T3 (tap on the glasses as a media button), phone unlocked | 4 | Not tested yet |
