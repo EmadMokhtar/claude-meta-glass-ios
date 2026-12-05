@@ -47,7 +47,7 @@ public final class TurnCoordinator {
     /// `timings`, so the Home screen can still show them (ADR 0030).
     ///
     /// Set when an answer ends: spoken to the end, stopped by barge-in, or stopped by an interruption or
-    /// a lost route. An answer that failed, or that ended before its first sentence, does not change it.
+    /// a lost route. An answer that failed, or that ended before its first sentence started to play, does not change it.
     /// Nil before the first answer.
     public private(set) var lastAnswerTimings: TurnTimings?
     /// Why the last turn failed. Nil while a turn runs and after a turn without failure.
@@ -290,8 +290,9 @@ public final class TurnCoordinator {
             state = .thinking
             let failure = await receiveAnswer(to: TurnRequest(sessionID: sessionID, text: text, locale: locale))
             // A spoken answer ended: to its end, by barge-in, or because the turn was stopped. Its times
-            // stay, because the next question starts new ones.
-            if failure == nil, state == .speaking {
+            // stay, because the next question starts new ones. An answer stopped before its first sound
+            // was not heard, so the times of the last answer that was heard stay (ADR 0030).
+            if failure == nil, state == .speaking, timings?.firstSound != nil {
                 lastAnswerTimings = timings
             }
             guard !Task.isCancelled else {

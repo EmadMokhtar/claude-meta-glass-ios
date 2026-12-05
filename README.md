@@ -230,7 +230,7 @@ Keychain items stay on the phone when you delete the app. If you delete the app 
       - "First text → first sound": the time until the voice starts. Plan target: under 0.8 s.
       - "End of speech → first sound": target under 1.8 s — the plan's 3 s total minus the 1.2 s silence wait. The screen says so under the row.
     - When you stop speaking, the app waits 1.2 s of silence before it treats the question as final. The rows count from after that wait. So the delay that you feel is about 1.2 s longer than the last row, and the plan's 3 s total is met when the last row is under 1.8 s ([ADR 0030](docs/adr/0030-times-on-screen.md)).
-    - The values stay on the screen after the turn ends. The next spoken answer replaces them. An answer that fails, or that has no sentence, leaves the values of the last spoken answer.
+    - The values stay on the screen after the turn ends. The next spoken answer replaces them. An answer that fails, that has no sentence, or that you stop before you hear it, leaves the values of the last spoken answer.
 17. Do steps 15 and 16 two more times. Write down the four values of each of the three answers.
 
 ### C. Failures

@@ -486,4 +486,28 @@ struct TurnCoordinatorSpeakingTests {
         #expect(coordinator.timings == TurnTimings())
         #expect(coordinator.lastAnswerTimings == TurnTimings(endOfSpeech: .zero, firstText: .seconds(1), firstSound: .seconds(1)))
     }
+
+    @Test func anAnswerStoppedBeforeItsFirstSoundKeepsTheTimesOfTheLastAnswer() async {
+        await ask()
+        clock.advance(by: .seconds(1))
+        streamTheAnswer()
+        finishTheAnswer()
+        await waitForTheNextQuestion()
+        let firstAnswer = TurnTimings(endOfSpeech: .zero, firstText: .seconds(1), firstSound: .seconds(1))
+        #expect(coordinator.lastAnswerTimings == firstAnswer)
+
+        // The first sentence of the next answer is queued, but its audio has not started.
+        speaker.startsSentencesAtOnce = false
+        transcriber.send(.final("And tomorrow?"))
+        await waitUntil { coordinator.state == .thinking }
+        streamTheAnswer()
+        await waitUntil { coordinator.state == .speaking }
+
+        // Barge-in before the first sound: the user heard nothing of this answer.
+        coordinator.trigger()
+
+        await waitForTheNextQuestion()
+        // ADR 0030: the times of the last answer that was heard stay.
+        #expect(coordinator.lastAnswerTimings == firstAnswer)
+    }
 }
