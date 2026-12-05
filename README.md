@@ -247,8 +247,8 @@ Keychain items stay on the phone when you delete the app. If you delete the app 
     - Expected: no sound. The state goes back to "idle", and the button says "Talk".
 23. Stop the gateway: press Control-C in the terminal where `just run` runs. In the app, open Settings and tap "Done".
     - Expected: "Gateway: not reachable" (red).
-24. Press "Talk" and ask a question.
-    - Expected: after the confirm sound you hear "I can't reach the gateway." The same sentence shows in red on the screen. The state goes back to "idle".
+24. Press "Talk" and ask a question. When the error sentence starts, press the button at once.
+    - Expected: after the confirm sound the error sentence "I can't reach the gateway." starts, and the button says "Interrupt". Your press stops the sentence at once ([ADR 0032](docs/adr/0032-trigger-and-error-sentence-while-thinking.md)). The same sentence shows in red on the screen. The state goes back to "idle".
 25. Start the gateway again with `just run`. In the app, open Settings and tap "Done".
     - Expected: "Gateway: reachable".
 26. Turn off the network of the phone: in the Control Center, turn off Wi-Fi and mobile data. Leave Bluetooth on, so the glasses stay connected. Do not use Airplane mode: it turns Bluetooth off.

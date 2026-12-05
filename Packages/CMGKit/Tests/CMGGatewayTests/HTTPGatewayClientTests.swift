@@ -126,7 +126,7 @@ struct HTTPGatewayClientTests {
 
         _ = await collect(makeClient(server).startTurn(request))
 
-        // The default is 60 seconds. The talk button is off while the app thinks (ADR 0022), so a gateway that never
+        // The default is 60 seconds. The talk button is off while the app thinks (ADR 0032), so a gateway that never
         // answers must not keep the user waiting that long. The gateway sends its headers at once and a comment every
         // 15 seconds, so a working gateway never reaches 20 seconds without a byte (ADR 0026).
         let sent = try #require(server.requests.first)

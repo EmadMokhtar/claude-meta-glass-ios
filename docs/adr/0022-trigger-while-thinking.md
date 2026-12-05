@@ -1,7 +1,7 @@
 # 0022. The trigger does nothing while thinking
 
 - Date: 2026-12-04
-- Status: Accepted
+- Status: Superseded by [0032](0032-trigger-and-error-sentence-while-thinking.md)
 
 ## Context
 

@@ -121,7 +121,8 @@ public final class TurnCoordinator {
     /// - Listening: cancels the turn.
     /// - Speaking: barge-in. The voice stops at once, the answer stream is cancelled,
     ///   and the turn listens for the next question.
-    /// - Thinking: does nothing (ADR 0022).
+    /// - Thinking: does nothing (ADR 0032). An error sentence after a failure while thinking plays in the
+    ///   speaking state, so a press stops it.
     ///
     /// Every press that cancels something stops the speaker first, so a sentence never plays on.
     public func trigger() {
@@ -140,7 +141,7 @@ public final class TurnCoordinator {
             // only stops the error sentence, and the turn ends.
             answerTask?.cancel()
         case .thinking, .capturing:
-            // The table has no row for a trigger while thinking (ADR 0022).
+            // The table has no row for a trigger while thinking (ADR 0032).
             break
         }
     }
@@ -301,8 +302,14 @@ public final class TurnCoordinator {
             guard let failure else {
                 return .listenAgain
             }
-            // The rest of the answer is dropped, so the error sentence plays at once.
-            speaker.stopNow()
+            if state == .speaking {
+                // The rest of the answer is dropped, so the error sentence plays at once.
+                speaker.stopNow()
+            } else {
+                // Nothing of the answer was queued, so there is nothing to stop. The state shows that a
+                // sentence plays, so a press of the button can stop the error sentence (ADR 0032).
+                state = .speaking
+            }
             await speak(failure.spokenSentence)
             return .endTurn(failure)
         }

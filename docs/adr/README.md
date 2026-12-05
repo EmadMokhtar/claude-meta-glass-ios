@@ -29,7 +29,7 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0019](0019-gateway-configuration-read-per-request.md) | The gateway client reads its configuration on every request | Accepted |
 | [0020](0020-timers-in-the-coordinator.md) | The coordinator runs the listening timers | Accepted |
 | [0021](0021-session-id-per-launch.md) | One session ID per app launch | Accepted |
-| [0022](0022-trigger-while-thinking.md) | The trigger does nothing while thinking | Accepted |
+| [0022](0022-trigger-while-thinking.md) | The trigger does nothing while thinking | Superseded by [0032](0032-trigger-and-error-sentence-while-thinking.md) |
 | [0023](0023-start-cue-for-follow-up.md) | Play the start cue before a follow-up question | Accepted |
 | [0024](0024-shared-engine-no-speech-symbol-sentences-speaker-bookkeeping.md) | The transcriber uses the shared audio engine, hearing no speech is not an error, sentences of only symbols are skipped, and the speaker bookkeeping is tested | Accepted |
 | [0025](0025-local-network-key-in-milestone-3.md) | Add the local network key in Milestone 3 | Accepted |
@@ -39,3 +39,4 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0029](0029-default-speech-language.md) | The default speech language is the device language with its region | Accepted |
 | [0030](0030-times-on-screen.md) | The times on the Home screen | Accepted |
 | [0031](0031-keep-the-screen-awake-during-a-turn.md) | Keep the screen awake during a turn | Accepted |
+| [0032](0032-trigger-and-error-sentence-while-thinking.md) | The trigger does nothing while thinking, but it stops an error sentence | Accepted |

@@ -97,7 +97,7 @@ struct TurnCoordinatorSpeakingTests {
         coordinator.trigger()
         await settle()
 
-        // ADR 0022: the table has no row for it.
+        // ADR 0032: the table has no row for it.
         #expect(coordinator.state == .thinking)
         #expect(log.entries == entries)
         #expect(!gateway.lastStreamWasCancelled)
@@ -224,9 +224,9 @@ struct TurnCoordinatorSpeakingTests {
         gateway.finish()
 
         await waitUntil { coordinator.state == .idle }
-        #expect(log.entries.suffix(6) == [
+        // Nothing of the answer was queued, so the speaker is not stopped first.
+        #expect(log.entries.suffix(5) == [
             "startTurn(Hello)",
-            "speaker.stop",
             "speak(I can't reach the gateway.)",
             "speaker.wait",
             "cue.stop",
@@ -244,9 +244,9 @@ struct TurnCoordinatorSpeakingTests {
         gateway.finish(throwing: error)
 
         await waitUntil { coordinator.state == .idle }
-        #expect(log.entries.suffix(6) == [
+        // Nothing of the answer was queued, so the speaker is not stopped first.
+        #expect(log.entries.suffix(5) == [
             "startTurn(Hello)",
-            "speaker.stop",
             "speak(I can't reach the gateway.)",
             "speaker.wait",
             "cue.stop",
@@ -306,15 +306,42 @@ struct TurnCoordinatorSpeakingTests {
         gateway.finish(throwing: CancellationError())
 
         await waitUntil { coordinator.state == .idle }
-        #expect(log.entries.suffix(6) == [
+        // Nothing of the answer was queued, so the speaker is not stopped first.
+        #expect(log.entries.suffix(5) == [
             "startTurn(Hello)",
-            "speaker.stop",
             "speak(Something went wrong. Please try again.)",
             "speaker.wait",
             "cue.stop",
             "deactivate",
         ])
         #expect(coordinator.failure == .gateway(GatewayError(code: .unknown, message: String(describing: CancellationError()))))
+    }
+
+    @Test func theButtonStopsTheErrorSentenceOfAFailureWhileThinking() async {
+        let error = GatewayError(code: .unauthorized, message: "The token is wrong.")
+        // The error sentence plays until the speaker is stopped, like a sentence that never ends.
+        let gate = Gate()
+        speaker.finishGate = gate
+        await ask()
+
+        gateway.finish(throwing: error)
+        await waitUntil { gate.isWaiting }
+        // A sentence plays, so the state is speaking, and a press stops it (ADR 0032).
+        #expect(coordinator.state == .speaking)
+
+        coordinator.trigger()
+
+        await waitUntil { coordinator.state == .idle }
+        #expect(log.entries.suffix(5) == [
+            "speak(The gateway token is wrong. Check it in Settings.)",
+            "speaker.wait",
+            "speaker.stop",
+            "cue.stop",
+            "deactivate",
+        ])
+        // The turn still ends with the failure. It does not listen again.
+        #expect(coordinator.failure == .gateway(error))
+        #expect(gateway.requests.count == 1)
     }
 
     @Test func anErrorWhileSpeakingStopsTheAnswerAndIsSpoken() async {

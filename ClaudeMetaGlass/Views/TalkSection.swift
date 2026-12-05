@@ -42,7 +42,7 @@ struct TalkSection: View {
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
-        // While the app thinks, the press does nothing (ADR 0022), so the button says so.
+        // While the app thinks, the press does nothing (ADR 0032), so the button says so.
         .disabled(coordinator.state.ignoresTalkButton || isAudioCheckInUse)
     }
 

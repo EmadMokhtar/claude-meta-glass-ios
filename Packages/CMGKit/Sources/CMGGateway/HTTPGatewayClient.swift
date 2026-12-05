@@ -35,7 +35,7 @@ public final class HTTPGatewayClient: GatewayClient {
     /// The time a turn request waits for its next bytes, in seconds (ADR 0026). URLSession starts this wait again
     /// with every byte that arrives. The gateway sends its headers at once and a comment line every 15 seconds,
     /// so a working gateway never reaches it. The default of 60 seconds would keep the user waiting, because
-    /// the talk button is off while the app thinks (ADR 0022).
+    /// the talk button is off while the app thinks (ADR 0032).
     private static let turnTimeout: TimeInterval = 20
 
     private let configuration: @Sendable () -> GatewayConfiguration?
