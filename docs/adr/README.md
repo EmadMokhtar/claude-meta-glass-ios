@@ -45,3 +45,4 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0035](0035-armed-mode-keeps-the-engine-running.md) | Armed mode keeps the audio engine running between turns | Accepted |
 | [0036](0036-interruptions-and-lost-routes-in-milestone-4.md) | Interruptions and lost routes: the turn stops, and armed mode comes back | Accepted |
 | [0037](0037-app-intent-background-or-foreground.md) | The App Intent works in the background when it can, and opens the app when it must | Accepted |
+| [0038](0038-media-button-trigger-only-while-armed.md) | The media button is a trigger only while armed mode is on | Accepted |

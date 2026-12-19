@@ -18,6 +18,11 @@ struct TalkSection: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            if let trigger = coordinator.lastTrigger {
+                Text("Last trigger: \(trigger.label)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             textBlock("You said", coordinator.transcript, placeholder: "Your words appear here.")
             textBlock("Answer", coordinator.answer, placeholder: "The answer appears here.")
             if let failure = coordinator.failure {
@@ -110,6 +115,22 @@ struct TalkSection: View {
             return "–"
         }
         return String(format: "%.2f s", duration / .seconds(1))
+    }
+}
+
+private extension TriggerRecord {
+    /// What started the last trigger, and what came of it when it did nothing.
+    var label: String {
+        let source = switch kind {
+        case .button: "the button"
+        case .appIntent: "the App Intent (Action Button, Shortcut or Siri)"
+        case .mediaButton: "a media button (tap on the glasses)"
+        }
+        return switch result {
+        case .accepted: source
+        case .ignoredWhileThinking: "\(source), ignored while thinking"
+        case .audioInUse: "\(source), refused because of the audio check"
+        }
     }
 }
 

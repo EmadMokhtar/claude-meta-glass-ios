@@ -3,6 +3,7 @@ import CMGAudio
 import CMGCore
 import CMGGateway
 import CMGSpeech
+import CMGTriggers
 import SwiftUI
 
 /// Entry point of the app. It creates the real parts and hands them to the views.
@@ -41,6 +42,8 @@ final class AppComposition {
     let voice: VoiceSession
     let audioCheck: AudioCheck
     let coordinator: TurnCoordinator
+    /// A tap on the glasses, as a media button. It works only while armed mode is on (ADR 0038).
+    private let mediaButton = RemoteCommandTrigger()
 
     init() {
         let settings = SettingsStore(defaults: .standard)
@@ -75,6 +78,7 @@ final class AppComposition {
             locale: { settings.localeIdentifier }
         )
         observeAudioSession()
+        followMediaButton()
     }
 
     /// Follows the events of the audio session for as long as the app runs. The Home screen does not start this,
@@ -85,6 +89,22 @@ final class AppComposition {
         }
         Task { [coordinator] in
             await coordinator.observeAudioSession()
+        }
+    }
+
+    /// Sends every press of a media button to the coordinator, for as long as the app runs.
+    private func followMediaButton() {
+        voice.onArmedSwitch = { [mediaButton] isOn in
+            if isOn {
+                mediaButton.start()
+            } else {
+                mediaButton.stop()
+            }
+        }
+        Task { [mediaButton, coordinator] in
+            for await kind in mediaButton.events {
+                coordinator.trigger(from: kind)
+            }
         }
     }
 
