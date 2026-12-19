@@ -309,7 +309,7 @@ struct TurnCoordinatorListeningTests {
             } onChange: {
                 // Runs while the coordinator handles the partial text, before it reads the final text.
                 MainActor.assumeIsolated {
-                    coordinator.trigger()
+                    _ = coordinator.trigger()
                 }
             }
 

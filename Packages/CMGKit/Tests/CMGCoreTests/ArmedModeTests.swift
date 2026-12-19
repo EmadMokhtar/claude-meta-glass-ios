@@ -394,6 +394,28 @@ struct ArmedModeTests {
         #expect(ownership.owner == .voice)
     }
 
+    /// The end of the interruption comes while the turn waits for the audio. It comes only once, so when the turn
+    /// is stopped before it gets the audio, armed mode must come back without another event.
+    @Test func armedModeComesBackWhenTheInterruptionEndedDuringATurnThatWasStopped() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        _ = await arm()
+        session.send(.interruptionBegan)
+        await waitUntil { voice.armedState == .paused }
+        session.activationError = Self.refusal
+        coordinator.trigger(from: .appIntent)
+        await waitUntil { clock.sleeperCount == 1 }
+        session.send(.interruptionEnded(shouldResume: true))
+        await settle()
+        session.activationError = nil
+
+        coordinator.trigger(from: .appIntent)
+
+        await waitUntil { coordinator.state == .idle && voice.armedState == .armed }
+        #expect(log.entries.last == "engine.keepRunning")
+        #expect(ownership.owner == .voice)
+    }
+
     // MARK: Route changes
 
     @Test func foldingTheGlassesWhileIdleStartsTheEngineAgain() async {

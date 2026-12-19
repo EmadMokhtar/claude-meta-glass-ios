@@ -277,10 +277,12 @@ public final class VoiceSession {
     func cancelTurn() {
         isTurnRunning = false
         switch armedState {
-        case .starting, .armed:
-            // The claim of the turn cancelled a start of armed mode, or the retries of a stopped engine.
+        case .starting, .armed, .paused:
+            // The claim of the turn cancelled a start of armed mode, or the retries of a stopped engine. Or the
+            // interruption ended while the turn waited for the audio, and that event comes only once.
+            // While the interruption still runs, `arm()` does nothing.
             requestArming()
-        case .off, .paused, .stopped:
+        case .off, .stopped:
             break
         }
         releaseAudioWhenUnused()
