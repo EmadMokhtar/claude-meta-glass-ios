@@ -174,8 +174,9 @@ public final class TurnCoordinator {
     ///
     /// An interruption (a phone call, or another app took the audio) or a lost route (the device in
     /// use went away, for example the glasses were folded) stops a running turn at once: "a phone call
-    /// always wins". Every other event changes nothing for a turn. A stopped turn never resumes. `VoiceSession` gets
-    /// every event after that, because armed mode comes back after an interruption (ADR 0036).
+    /// always wins". A restart of the media services of iOS stops it too, because every audio object of the turn is dead
+    /// then. Every other event changes nothing for a turn. A stopped turn never resumes. `VoiceSession` gets
+    /// every event after that, because armed mode comes back after an interruption (ADR 0040).
     public func observeAudioSession() async {
         // Subscribe before anything else, so no event is lost.
         let events = voice.events
@@ -429,7 +430,7 @@ public final class TurnCoordinator {
 
     /// Speaks one sentence and returns when it has been spoken.
     /// Does nothing when the turn was stopped: after a press of the button, an interruption or a lost route,
-    /// nothing more is spoken (ADR 0036). The stop can come while iOS starts the session, before this call.
+    /// nothing more is spoken (ADR 0040). The stop can come while iOS starts the session, before this call.
     private func speak(_ sentence: String) async {
         guard !Task.isCancelled else {
             return
@@ -442,7 +443,8 @@ public final class TurnCoordinator {
 
     /// Why the audio session stopped the running turn.
     private enum SessionStop {
-        /// A phone call or another app took the audio. iOS has already deactivated the session.
+        /// A phone call or another app took the audio, or iOS restarted its media services.
+        /// iOS has already deactivated the session.
         case interrupted
         /// The device in use went away, for example the glasses were folded. The session is still active.
         case routeLost
@@ -458,6 +460,10 @@ public final class TurnCoordinator {
             stopTurn(because: .interrupted)
         case .routeChanged(_, reason: .oldDeviceUnavailable):
             stopTurn(because: .routeLost)
+        case .mediaServicesReset:
+            // The voice and the recogniser of the running turn are dead, and the session is gone, as after an interruption.
+            stopTurn(because: .interrupted)
+            speaker.rebuild()
         case .routeChanged, .interruptionEnded:
             // A new device or another route change does not stop the turn. After an interruption
             // the user starts a new turn, so its end changes nothing either.

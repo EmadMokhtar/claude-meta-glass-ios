@@ -43,7 +43,8 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0033](0033-audio-ownership-guard.md) | One owner of the audio, also for triggers that skip the button | Accepted |
 | [0034](0034-voice-session-owns-the-session-lifetime.md) | VoiceSession owns the lifetime of the audio session for voice | Accepted |
 | [0035](0035-armed-mode-keeps-the-engine-running.md) | Armed mode keeps the audio engine running between turns | Accepted |
-| [0036](0036-interruptions-and-lost-routes-in-milestone-4.md) | Interruptions and lost routes: the turn stops, and armed mode comes back | Accepted |
+| [0036](0036-interruptions-and-lost-routes-in-milestone-4.md) | Interruptions and lost routes: the turn stops, and armed mode comes back | Superseded by [0040](0040-interruptions-resets-and-other-audio.md) |
 | [0037](0037-app-intent-background-or-foreground.md) | The App Intent works in the background when it can, and opens the app when it must | Accepted |
 | [0038](0038-media-button-trigger-only-while-armed.md) | The media button is a trigger only while armed mode is on | Accepted |
 | [0039](0039-every-turn-waits-for-the-audio.md) | Every turn waits up to 5 seconds for the audio, also on demand | Accepted |
+| [0040](0040-interruptions-resets-and-other-audio.md) | Interruptions, resets and music: when the turn stops and when armed mode comes back | Accepted |

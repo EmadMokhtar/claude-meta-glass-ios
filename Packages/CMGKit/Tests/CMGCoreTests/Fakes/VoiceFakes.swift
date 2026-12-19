@@ -106,6 +106,10 @@ final class FakeSpeaker: Speaker {
         onSentenceStarted?()
     }
 
+    func rebuild() {
+        log.append("speaker.rebuild")
+    }
+
     func waitUntilFinished() async {
         log.append("speaker.wait")
         if let finishGate {

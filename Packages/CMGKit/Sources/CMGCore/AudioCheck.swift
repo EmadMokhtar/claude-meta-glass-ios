@@ -248,7 +248,7 @@ public final class AudioCheck {
             if reason == .oldDeviceUnavailable {
                 stopTest(because: .routeLost)
             }
-        case .interruptionBegan:
+        case .interruptionBegan, .mediaServicesReset:
             // iOS has already deactivated the session.
             isSessionActive = false
             stopTest(because: .interrupted)

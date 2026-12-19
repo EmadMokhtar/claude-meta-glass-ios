@@ -352,12 +352,15 @@ Under the talk button, the Home screen shows "Last trigger" and where it came fr
 
 ### F. Music and battery
 
-17. With armed mode on, start music in another app.
-    - Expected: the line says "Armed mode: paused by a call or another app".
+17. With armed mode on, start music in another app. Then open Claude Meta Glass and look at the line of armed mode.
+    - Expected: the music goes on, and the line says "Armed mode: paused by a call or another app" ([ADR 0040](docs/adr/0040-interruptions-resets-and-other-audio.md)).
+    - Pause the music. If the line does not change by itself, leave the app and open it again. Expected: "Armed since" with a new time. Then start the music again for the next step.
 18. Lock the phone while the music plays. Use the trigger and wait 10 seconds. Then stop the music.
     - The expected result is not known. iOS may refuse the audio, because the music app is the "Now Playing" app. Then you hear nothing, and the question is lost. Write down what you hear, if the music pauses, and what the line of armed mode says after you stop the music.
 19. Write down the battery level of the phone and of the glasses. Leave armed mode on for one hour with the phone locked and the glasses on. Write down both levels again.
-20. Turn armed mode off.
+20. Turn on armed mode, if it is not on. Open the Settings app of iOS, then Developer, and tap "Reset Media Services". This restarts the audio of the whole phone. Wait 10 seconds. Open the app and ask a short question with the trigger.
+    - Expected: "Armed since" with a new time, then the start sound and the answer. If the Settings app has no such button, skip this step.
+21. Turn armed mode off.
     - Expected: "Armed mode: off", and the orange dot goes away.
 
 Milestone 4 is done when:
@@ -402,9 +405,10 @@ The owner reported the Milestone 3 check as one result, "good", on 2026-12-19, a
 | An answer goes on when the phone is locked in the middle of it, armed mode off | 4 | Not tested yet |
 | Armed mode comes back after a phone call without opening the app | 4 | Not tested yet |
 | A trigger works after the glasses were folded and unfolded, phone locked | 4 | Not tested yet |
-| Music with armed mode on: does it pause armed mode, and does armed mode come back when the music stops? | 4 | Not tested yet |
+| Music with armed mode on: does it pause armed mode, does the music go on when the app is opened, and does armed mode come back when the music stops? | 4 | Not tested yet |
 | Trigger while music plays, phone locked, armed mode on: does a question start, or is it lost? | 4 | Not tested yet |
 | Battery of the phone and of the glasses after one hour of armed mode | 4 | Not tested yet |
+| Armed mode and the voice work again after "Reset Media Services" in the Settings app | 4 | Not tested yet |
 | Does the photo upload go over mobile data while the phone is on the glasses' Wi-Fi? | 5 | Not tested yet |
 | Does photo capture work with a locked phone? | 5 | Not tested yet |
 | Is small text readable in a photo from the stream? | 5 | Not tested yet |

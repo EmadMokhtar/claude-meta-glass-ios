@@ -31,6 +31,9 @@ public enum AudioSessionEvent: Sendable, Equatable {
     case interruptionBegan
     /// The interruption ended. `shouldResume` is iOS's hint that the app may start audio again.
     case interruptionEnded(shouldResume: Bool)
+    /// iOS has restarted its audio services. The session is not active any more, and every audio object of the app
+    /// is dead and must be built again.
+    case mediaServicesReset
 }
 
 /// The short sounds that tell the user what the app does. See "Audio session" in docs/PLAN.md.
@@ -45,11 +48,14 @@ public enum Cue: String, Sendable, CaseIterable {
 
 /// Configures, activates and watches the app's audio session.
 public protocol AudioSessionManaging: Sendable {
-    /// Route changes and interruptions.
+    /// Route changes, interruptions and resets of the media services.
     var events: AsyncStream<AudioSessionEvent> { get }
 
     /// The route iOS uses now, also when the session is not active.
     func currentRoute() async -> AudioRoute
+
+    /// True while another app plays audio that stops when our session goes active, for example music.
+    func isOtherAudioPlaying() async -> Bool
 
     /// Sets the category for recording and playback with Bluetooth HFP, sets the mode,
     /// activates the session and prefers the Bluetooth HFP microphone when one exists.

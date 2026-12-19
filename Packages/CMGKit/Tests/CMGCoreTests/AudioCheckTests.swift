@@ -412,6 +412,17 @@ struct AudioCheckTests {
         #expect(ownership.owner == nil)
     }
 
+    @Test func aResetOfTheMediaServicesFreesTheAudioOfAHeldSession() async {
+        let observer = Task { await check.observeSession() }
+        defer { observer.cancel() }
+        await check.setSessionActive(true)
+
+        session.send(.mediaServicesReset)
+
+        await waitUntil { !check.isSessionActive }
+        #expect(ownership.owner == nil)
+    }
+
     @Test func aFailedHoldFreesTheAudio() async {
         session.activationError = FakeAudioError(message: "no")
 

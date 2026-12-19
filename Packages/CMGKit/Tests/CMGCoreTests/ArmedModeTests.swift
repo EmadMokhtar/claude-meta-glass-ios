@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 /// Tests of armed mode: the session and the engine stay on between turns, so a trigger can start a turn while the
-/// phone is locked (ADR 0035), and they come back after a phone call (ADR 0036).
+/// phone is locked (ADR 0035), and they come back after a phone call (ADR 0040).
 ///
 /// The events reach `VoiceSession` through the coordinator, so the tests use both, as the app does.
 // The time limit turns a test that waits forever into a failure.
@@ -479,8 +479,15 @@ struct ArmedModeTests {
         session.send(Self.routeLost)
         await passRetryWaits(2)
 
-        await waitUntil { entries(after: start).count == 3 }
-        #expect(entries(after: start) == ["engine.keepRunning", "engine.keepRunning", "engine.keepRunning"])
+        await waitUntil { entries(after: start).count == 5 }
+        // After a failed start, the session is activated again: iOS may have taken it away with no event (ADR 0040).
+        #expect(entries(after: start) == [
+            "engine.keepRunning",
+            "activate(default)",
+            "engine.keepRunning",
+            "activate(default)",
+            "engine.keepRunning",
+        ])
         #expect(voice.armedState == .armed)
         // The session was never gone, so the time does not start again.
         #expect(voice.armedSince == Self.armedAt)
@@ -548,6 +555,108 @@ struct ArmedModeTests {
 
         #expect(log.entries.isEmpty)
         #expect(voice.armedState == .off)
+    }
+
+    // MARK: A reset of the media services
+
+    @Test func aResetWhileIdleBuildsTheAudioAgain() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        let start = await arm()
+
+        session.send(.mediaServicesReset)
+
+        await waitUntil { entries(after: start).last == "engine.keepRunning" }
+        #expect(entries(after: start) == ["speaker.rebuild", "engine.stop", "activate(default)", "engine.keepRunning"])
+        #expect(voice.armedState == .armed)
+        #expect(ownership.owner == .voice)
+    }
+
+    @Test func aResetDuringATurnStopsItAndArmsAgain() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        let start = await arm()
+        await startListening()
+
+        session.send(.mediaServicesReset)
+
+        await waitUntil { coordinator.state == .idle && voice.armedState == .armed }
+        await waitUntil { log.entries.last == "engine.keepRunning" }
+        #expect(activations(after: start) == 1)
+        #expect(!entries(after: start).contains("deactivate"))
+        #expect(coordinator.failure == nil)
+    }
+
+    @Test func aResetLeavesTheEngineToTheAudioCheck() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        ownership.claim(.audioCheck)
+        await voice.setArmed(true)
+        #expect(voice.armedState == .stopped(.audioInUse))
+
+        session.send(.mediaServicesReset)
+        await waitUntil { log.entries.contains("speaker.rebuild") }
+        await settle()
+
+        #expect(!log.entries.contains("engine.stop"))
+        #expect(ownership.owner == .audioCheck)
+    }
+
+    // MARK: Music of another app
+
+    @Test func openingTheAppLeavesPlayingMusicAlone() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        _ = await arm()
+        session.send(.interruptionBegan)
+        await waitUntil { voice.armedState == .paused }
+        session.otherAudioPlays = true
+        let start = log.entries.count
+
+        await voice.rearmIfNeeded()
+
+        #expect(entries(after: start).isEmpty)
+        #expect(voice.armedState == .paused)
+
+        // The music has stopped, and iOS sent no end event.
+        session.otherAudioPlays = false
+        await voice.rearmIfNeeded()
+        #expect(voice.armedState == .armed)
+    }
+
+    @Test func aPressTakesTheAudioFromPlayingMusic() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        _ = await arm()
+        session.send(.interruptionBegan)
+        await waitUntil { voice.armedState == .paused }
+        session.otherAudioPlays = true
+
+        coordinator.trigger()
+
+        await waitUntil { transcriber.isTranscribing }
+        #expect(voice.armedState == .armed)
+    }
+
+    @Test func aCallThatBeginsWhileTheAppLooksForMusicKeepsArmedModePaused() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        _ = await arm()
+        session.send(.interruptionBegan)
+        await waitUntil { voice.armedState == .paused }
+        let gate = Gate()
+        session.otherAudioGate = gate
+        let start = log.entries.count
+        let opening = Task { await voice.rearmIfNeeded() }
+        await waitUntil { gate.isWaiting }
+
+        session.send(.interruptionBegan)
+        await waitUntil { entries(after: start).contains("engine.stop") }
+        gate.open()
+        await opening.value
+
+        #expect(voice.armedState == .paused)
+        #expect(activations(after: start) == 0)
     }
 
     // MARK: Starting in the background

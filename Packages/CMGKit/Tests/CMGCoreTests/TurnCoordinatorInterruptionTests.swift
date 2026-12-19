@@ -111,6 +111,19 @@ struct TurnCoordinatorInterruptionTests {
         #expect(coordinator.failure == nil)
     }
 
+    @Test func aResetOfTheMediaServicesWhileListeningStopsTheTurn() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        await startListening()
+
+        session.send(.mediaServicesReset)
+
+        await waitUntil { coordinator.state == .idle }
+        // After the reset the session is not active, so the turn does not deactivate it.
+        #expect(log.entries == Self.startCalls + ["speaker.stop", "speaker.rebuild", "transcriber.cancel", "engine.stop"])
+        #expect(coordinator.failure == nil)
+    }
+
     @Test func aLostRouteWhileListeningStopsTheTurn() async {
         let observer = observe()
         defer { observer.cancel() }
@@ -153,7 +166,7 @@ struct TurnCoordinatorInterruptionTests {
         gate.open()
 
         await waitUntil { coordinator.state == .idle }
-        // A phone call has the audio, so the sentence of the denied permission is not spoken (ADR 0036).
+        // A phone call has the audio, so the sentence of the denied permission is not spoken (ADR 0040).
         // The turn never got the session, so no engine runs and nothing is released.
         #expect(log.entries == ["permission", "activate(default)", "speaker.stop"])
         #expect(speaker.sentences.isEmpty)

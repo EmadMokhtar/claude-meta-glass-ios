@@ -9,7 +9,7 @@ public enum ArmedState: Sendable, Equatable {
     case starting
     /// The session is active and the engine runs, so a trigger works while the phone is locked.
     case armed
-    /// A call, Siri or another app has the audio. Armed mode comes back when it ends (ADR 0036).
+    /// A call, Siri or another app has the audio. Armed mode comes back when it ends (ADR 0040).
     case paused
     /// The switch is on, but the app could not get or keep the audio. Opening the app tries again.
     case stopped(ArmedStop)
@@ -132,14 +132,27 @@ public final class VoiceSession {
     }
 
     /// Tries again when armed mode is on but has lost the audio. Call it when the app comes to the foreground.
+    ///
+    /// While armed mode is paused and another app plays, it does nothing: to open the app is not a request to stop
+    /// the music (ADR 0040). A trigger is one, and the turn then takes the audio.
     public func rearmIfNeeded() async {
         switch armedState {
-        case .paused, .stopped:
-            isInterrupted = false
-            await requestArming().value
-        case .off, .starting, .armed:
+        case .paused:
+            let lossesBefore = lossCount
+            guard await !session.isOtherAudioPlaying() else {
+                return
+            }
+            // During the wait a call can begin, or armed mode can come back by itself.
+            guard lossCount == lossesBefore, armedState == .paused else {
+                return
+            }
+        case .stopped:
             break
+        case .off, .starting, .armed:
+            return
         }
+        isInterrupted = false
+        await requestArming().value
     }
 
     /// True when a turn can start without opening the app: the session is active, or it comes back by itself.
@@ -164,7 +177,7 @@ public final class VoiceSession {
                 engine.stop()
             }
         case .interruptionEnded:
-            // `shouldResume` is only a hint, and the app has no better moment to try (ADR 0036).
+            // `shouldResume` is only a hint, and the app has no better moment to try (ADR 0040).
             isInterrupted = false
             guard isOn, !isTurnRunning else {
                 // The end of the turn arms again.
@@ -174,6 +187,20 @@ public final class VoiceSession {
             requestArming()
         case .routeChanged:
             keepArmed()
+        case .mediaServicesReset:
+            // iOS has restarted its audio services. The session is not active any more, and the engine is dead.
+            lossCount += 1
+            isSessionHeld = false
+            // A turn stops the engine and arms again at its end. The audio check looks after the engine itself.
+            guard isOn, !isTurnRunning, ownership.owner == .voice else {
+                return
+            }
+            engine.stop()
+            if armedState == .armed {
+                // The audio had a break, so `armedSince` starts again.
+                setState(.starting)
+            }
+            requestArming()
         }
     }
 
@@ -366,13 +393,15 @@ public final class VoiceSession {
 
     // MARK: The session
 
-    /// Activates the session when it is not active, and starts the engine when asked to.
+    /// Activates the session when it is not active, and starts the engine when asked to. After an engine that did not
+    /// start, it activates the session again: iOS may have taken it away with no event (ADR 0040).
     /// Throws the last error after the last attempt, or `CancellationError` when the task is cancelled while it waits.
     private func takeSession(startsEngine: Bool) async throws {
         var attempt = 1
+        var hasEngineFailed = false
         while true {
             do {
-                if !isSessionHeld {
+                if !isSessionHeld || hasEngineFailed {
                     let lossesBefore = lossCount
                     _ = try await session.activate(mode: .standard)
                     // An interruption can begin during the wait. Then iOS has the session again, whatever it answered.
@@ -384,6 +413,9 @@ public final class VoiceSession {
                 }
                 if startsEngine {
                     try Task.checkCancellation()
+                    // Stays true only when the next line throws. `isSessionHeld` stays as it is, so that the session
+                    // is released when every attempt fails.
+                    hasEngineFailed = true
                     try engine.keepRunning()
                 }
                 return

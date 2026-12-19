@@ -48,6 +48,10 @@ final class FakeAudioSession: AudioSessionManaging {
     /// When set, `deactivate()` waits at this gate after logging the call.
     var deactivationGate: Gate?
     var deactivationError: FakeAudioError?
+    /// True while another app plays music.
+    var otherAudioPlays = false
+    /// When set, `isOtherAudioPlaying()` waits at this gate.
+    var otherAudioGate: Gate?
 
     init(log: CallLog, routeAfterActivation: AudioRoute) {
         (events, continuation) = AsyncStream.makeStream(of: AudioSessionEvent.self)
@@ -67,6 +71,13 @@ final class FakeAudioSession: AudioSessionManaging {
 
     func currentRoute() async -> AudioRoute {
         routeNow
+    }
+
+    func isOtherAudioPlaying() async -> Bool {
+        if let otherAudioGate {
+            await otherAudioGate.wait()
+        }
+        return otherAudioPlays
     }
 
     func activate(mode: AudioSessionMode) async throws -> AudioRoute {

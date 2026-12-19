@@ -1,7 +1,7 @@
 # 0036. Interruptions and lost routes: the turn stops, and armed mode comes back
 
 - Date: 2026-12-19
-- Status: Accepted
+- Status: Superseded by [0040](0040-interruptions-resets-and-other-audio.md)
 - Supersedes [0027](0027-interruptions-and-lost-routes-in-milestone-3.md)
 
 ## Context
