@@ -13,7 +13,7 @@ This is the iPhone app of Claude Meta Glass. It is written in Swift with SwiftUI
 
 Milestones 0 and 2 are done. Milestone 2 (audio path proof) added the audio session, the audio engine, the cue sounds, the route line and the record-and-play-back test on the Home screen; its hardware check passed on 2026-12-04, and the app uses the `.default` audio mode (ADR 0016).
 
-Milestone 3 (voice loop): the code is done. It added the turn coordinator, the sentence chunker, the gateway client with its SSE parser, the system transcriber and speaker, the Keychain token store, the talk button and the Settings screen. Its hardware check is open: see "Milestone 3 hardware check" in `README.md`. Next, after the check: Milestone 4 (hands-free trigger and background).
+Milestone 3 (voice loop): the code is done. It added the turn coordinator, the sentence chunker, the gateway client with its SSE parser, the system transcriber and speaker, the Keychain token store, the talk button and the Settings screen. The owner reported its hardware check as good on 2026-12-19. The answer times are not measured yet (steps 15 to 17 of the check): see "Hardware results" in `README.md`. Next: Milestone 4 (hands-free trigger and background).
 
 ## Layout
 

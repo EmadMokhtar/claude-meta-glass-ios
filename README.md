@@ -12,7 +12,7 @@ Milestone 0 is done: the Xcode project definition, the app target, the `CMGKit` 
 
 Milestone 2 (audio path proof) is done. The hardware check passed on 4 December 2026 with Ray-Ban Meta Wayfarer glasses (see "Hardware results"). The Home screen shows the current audio route and has a test that records 5 seconds and plays them back.
 
-Milestone 3 (voice loop): the code is done and has unit tests. You press Talk, ask a question, and the app speaks the answer in the glasses. Then it listens for a follow-up question. The Settings screen holds the gateway address, the gateway token (in the Keychain) and the language. The hardware check is open: nobody has tried the voice loop on the iPhone with the glasses yet. See "Milestone 3 hardware check". After the check, the next step is Milestone 4 (a hands-free trigger that works in the background).
+Milestone 3 (voice loop): the code is done and has unit tests. You press Talk, ask a question, and the app speaks the answer in the glasses. Then it listens for a follow-up question. The Settings screen holds the gateway address, the gateway token (in the Keychain) and the language. The owner ran the hardware check and reported on 19 December 2026 that the results are good (see "Hardware results"). The answer times are not measured yet (steps 15 to 17); measure them before Milestone 4 starts. The next step is Milestone 4 (a hands-free trigger that works in the background).
 
 The full plan is in [`docs/PLAN.md`](docs/PLAN.md).
 Every decision, including each difference from the plan, is an ADR (architecture decision record) in [`docs/adr/`](docs/adr/README.md).
@@ -294,25 +294,27 @@ The plan marks some behaviour as **VERIFY**: it could not be confirmed from docu
 
 Test hardware, as reported by the owner: Ray-Ban Meta Wayfarer, model RW4012, Gen 2, firmware 130.2.
 
+The owner reported the Milestone 3 check as one result, "good", on 2026-12-19, and confirmed step 27 (network off) separately. The other Milestone 3 rows below say "Yes" from that one report. A value that was not reported is marked as missing.
+
 | Item | Milestone | Result |
 | --- | --- | --- |
 | The glasses microphone appears as a Bluetooth HFP route when the session is active | 2 | Yes (2026-12-04). |
 | Folding and unfolding the glasses changes the route on the Home screen | 2 | Yes (2026-12-04): the audio moves between the glasses and the iPhone. |
 | The recording plays back in the glasses | 2 | Yes (2026-12-04), in `.default` mode. |
 | Audio mode: which gives better recognition with the glasses microphone, `.default` or `.voiceChat` | 2 | `.default` (2026-12-04). Playback test, three runs each: `.default` played back fully 3 of 3 times. `.voiceChat` played back fully once, once with the first half cut off, and once with no sound. `.voiceChat` ran without voice processing in the audio engine, so it was not a full test. Re-test after the engine fix ([ADR 0017](docs/adr/0017-rebuild-engine-and-retry-once.md)), same day: `.default` 3 of 3, `.voiceChat` 2 of 3. Recognition quality itself is compared in Milestone 3. See [ADR 0016](docs/adr/0016-default-audio-mode.md). |
-| Time from the end of speech to the first sound of the answer (target under 1.8 s — the plan's 3 s total minus the 1.2 s silence wait). Write the four time values of three answers here. | 3 | Not tested yet |
-| A follow-up question works without pressing Talk again (start sound, then speak within 6 s) | 3 | Not tested yet |
-| "Interrupt" during the answer stops the voice at once, and the app listens again | 3 | Not tested yet |
-| With the network off (Wi-Fi and mobile data off), the app says "I can't reach the gateway.", at once or after at most about 20 seconds. Write down how long the wait was. | 3 | Not tested yet |
-| With the gateway stopped, the app says "I can't reach the gateway." | 3 | Not tested yet |
-| A wrong token gives "The gateway token is wrong. Check it in Settings." | 3 | Not tested yet |
-| The token stays in the Keychain after the app restarts, and "Delete token" removes it | 3 | Not tested yet |
-| Folding the glasses during an answer stops the turn, with no sentence and no error text | 3 | Not tested yet |
-| A phone call during a turn stops the turn, with no sentence and no error text | 3 | Not tested yet |
-| The callbacks of the speech synthesiser name the same `AVSpeechUtterance` (the object of one sentence) that the app gave it. So every sentence is spoken, and the app listens again after the answer, with no hang | 3 | Not tested yet |
-| A sentence plays right after an interruption (after the voice was stopped at once, the next sentence is spoken) | 3 | Not tested yet |
-| Speech recognition works with the glasses microphone (Bluetooth HFP, 8 or 16 kHz), in `.default` mode ([ADR 0016](docs/adr/0016-default-audio-mode.md)) | 3 | Not tested yet |
-| Saying nothing for 6 s ends the turn with the end sound and no error sentence | 3 | Not tested yet |
+| Time from the end of speech to the first sound of the answer (target under 1.8 s — the plan's 3 s total minus the 1.2 s silence wait). Write the four time values of three answers here. | 3 | Not measured yet. |
+| A follow-up question works without pressing Talk again (start sound, then speak within 6 s) | 3 | Yes (reported 2026-12-19). |
+| "Interrupt" during the answer stops the voice at once, and the app listens again | 3 | Yes (reported 2026-12-19). |
+| With the network off (Wi-Fi and mobile data off), the app says "I can't reach the gateway.", at once or after at most about 20 seconds. Write down how long the wait was. | 3 | Yes (2026-12-19): the app said the sentence at once, with no wait. |
+| With the gateway stopped, the app says "I can't reach the gateway." | 3 | Yes (reported 2026-12-19). |
+| A wrong token gives "The gateway token is wrong. Check it in Settings." | 3 | Yes (reported 2026-12-19). |
+| The token stays in the Keychain after the app restarts, and "Delete token" removes it | 3 | Yes (reported 2026-12-19). |
+| Folding the glasses during an answer stops the turn, with no sentence and no error text | 3 | Yes (reported 2026-12-19). |
+| A phone call during a turn stops the turn, with no sentence and no error text | 3 | Yes (reported 2026-12-19). |
+| The callbacks of the speech synthesiser name the same `AVSpeechUtterance` (the object of one sentence) that the app gave it. So every sentence is spoken, and the app listens again after the answer, with no hang | 3 | Yes (reported 2026-12-19). |
+| A sentence plays right after an interruption (after the voice was stopped at once, the next sentence is spoken) | 3 | Yes (reported 2026-12-19). |
+| Speech recognition works with the glasses microphone (Bluetooth HFP, 8 or 16 kHz), in `.default` mode ([ADR 0016](docs/adr/0016-default-audio-mode.md)) | 3 | Yes (reported 2026-12-19). |
+| Saying nothing for 6 s ends the turn with the end sound and no error sentence | 3 | Yes (reported 2026-12-19). |
 | Trigger T2 (App Intent: Action Button or Shortcut), phone unlocked | 4 | Not tested yet |
 | Trigger T2 (App Intent: Action Button or Shortcut), phone locked | 4 | Not tested yet |
 | Trigger T3 (tap on the glasses as a media button), phone unlocked | 4 | Not tested yet |
