@@ -125,11 +125,14 @@ private extension TriggerRecord {
         case .button: "the button"
         case .appIntent: "the App Intent (Action Button, Shortcut or Siri)"
         case .mediaButton: "a media button (tap on the glasses)"
+        case .playCommand: "the command \"play\" of a headset"
+        case .pauseCommand: "the command \"pause\" of a headset"
         }
         return switch result {
         case .accepted: source
         case .ignoredWhileThinking: "\(source), ignored while thinking"
         case .audioInUse: "\(source), refused because of the audio check"
+        case .ignoredCommand: "\(source), ignored because it can come without a tap"
         }
     }
 }

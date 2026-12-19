@@ -42,7 +42,7 @@ final class AppComposition {
     let voice: VoiceSession
     let audioCheck: AudioCheck
     let coordinator: TurnCoordinator
-    /// A tap on the glasses, as a media button. It works only while armed mode is on (ADR 0038).
+    /// A tap on the glasses, as a media button. It works only while armed mode is on (ADR 0041).
     private let mediaButton = RemoteCommandTrigger()
 
     init() {

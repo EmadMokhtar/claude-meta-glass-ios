@@ -78,6 +78,32 @@ struct TurnCoordinatorTriggerTests {
         #expect(coordinator.lastTrigger == TriggerRecord(kind: .mediaButton, result: .ignoredWhileThinking))
     }
 
+    /// Glasses that notice when they are taken off or put on can send these commands with no tap. Then the app must
+    /// not record what people nearby say (ADR 0041).
+    @Test(arguments: [TriggerKind.playCommand, .pauseCommand])
+    func aCommandThatAHeadsetSendsByItselfStartsNoTurn(kind: TriggerKind) async {
+        #expect(coordinator.trigger(from: kind) == .ignoredCommand)
+
+        #expect(coordinator.state == .idle)
+        // The Home screen still shows that the command arrived.
+        #expect(coordinator.lastTrigger == TriggerRecord(kind: kind, result: .ignoredCommand))
+        #expect(log.entries.isEmpty)
+        #expect(ownership.owner == nil)
+    }
+
+    @Test func aCommandThatAHeadsetSendsByItselfDoesNotInterruptTheAnswer() async {
+        await startListening()
+        transcriber.send(.final("Hello"))
+        await waitUntil { gateway.requests.count == 1 }
+        gateway.send(.delta("Hello there, how are you today? I am"))
+        await waitUntil { coordinator.state == .speaking }
+
+        #expect(coordinator.trigger(from: .pauseCommand) == .ignoredCommand)
+
+        #expect(coordinator.state == .speaking)
+        #expect(!log.entries.contains("speaker.stop"))
+    }
+
     @Test func aTurnThatIsStoppedBeforeTheSessionStartsReleasesTheAudio() async {
         coordinator.trigger()
         // The turn task has not run yet, so the session was never activated.

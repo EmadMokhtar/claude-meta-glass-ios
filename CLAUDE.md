@@ -15,7 +15,7 @@ Milestones 0 and 2 are done. Milestone 2 (audio path proof) added the audio sess
 
 Milestone 3 (voice loop): the code is done. It added the turn coordinator, the sentence chunker, the gateway client with its SSE parser, the system transcriber and speaker, the Keychain token store, the talk button and the Settings screen. The owner reported its hardware check as good on 2026-12-19. The answer times are not measured yet (steps 15 to 17 of the check): see "Hardware results" in `README.md`.
 
-Milestone 4 (hands-free trigger and background): the code is done. It added armed mode (`VoiceSession`, ADRs 0034 to 0036), the App Intent (ADR 0037), the media button trigger (ADR 0038) and one owner of the audio (ADR 0033). Its hardware check is open: see "Milestone 4 hardware check" in `README.md`. Next, after the check: Milestone 5 (glasses toolkit and first photo).
+Milestone 4 (hands-free trigger and background): the code is done. It added armed mode (`VoiceSession`, ADRs 0034, 0035, 0039 and 0040), the App Intent (ADR 0037), the media button trigger (ADR 0041) and one owner of the audio (ADR 0033). Its hardware check is open: see "Milestone 4 hardware check" in `README.md`. Next, after the check: Milestone 5 (glasses toolkit and first photo).
 
 ## Layout
 

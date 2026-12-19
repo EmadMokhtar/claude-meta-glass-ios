@@ -329,9 +329,11 @@ Under the talk button, the Home screen shows "Last trigger" and where it came fr
 9. Lock the phone. Say "Hey Siri, talk to Claude Meta Glass". Wait for the start sound, then ask a short question.
    - Expected: the start sound comes within about 5 seconds, after Siri has finished. Write down how long it took.
 10. Unlock the phone and open the app. Tap once on the touchpad of the glasses.
-    - Expected, if taps arrive: the start sound, and "Last trigger: a media button (tap on the glasses)".
-    - If nothing happens and "Last trigger" does not change, the tap does not arrive. Write it down. This is risk R1 of the plan, and the milestone can still pass.
-11. If step 10 worked: lock the phone and tap once. Then ask for a long answer, and tap once while the voice speaks.
+    - If you hear the start sound and "Last trigger" says "a media button (tap on the glasses)", the tap works.
+    - If "Last trigger" names the command "play" or "pause" and says "ignored", the tap arrives, but the app does not use it yet. Glasses can send these two commands also with no tap ([ADR 0041](docs/adr/0041-only-a-sure-press-of-a-media-button-counts.md)). Write down which command it was.
+    - If "Last trigger" does not change, the tap does not arrive. This is risk R1 of the plan. The milestone can pass in all three cases.
+    - Then take the glasses off without folding them. Look at "Last trigger" after 5 seconds. Put them on again, and look once more after 5 seconds. Write down what it says each time. Expected: no start sound.
+11. If the tap worked in step 10: lock the phone and tap once. Then ask for a long answer, and tap once while the voice speaks.
     - Expected: the first tap starts a question. The second tap stops the voice, and the app listens again.
 
 ### D. In the background
@@ -400,6 +402,7 @@ The owner reported the Milestone 3 check as one result, "good", on 2026-12-19, a
 | Trigger T2 (App Intent: Action Button or Shortcut), phone locked | 4 | Not tested yet |
 | Trigger T3 (tap on the glasses as a media button), phone unlocked | 4 | Not tested yet |
 | Trigger T3 (tap on the glasses as a media button), phone locked | 4 | Not tested yet |
+| Which media command arrives for a tap, for taking the glasses off, and for putting them on? | 4 | Not tested yet |
 | Siri phrase "Talk to Claude Meta Glass", phone locked, armed mode on. Write down how long the start sound took. | 4 | Not tested yet |
 | The app stays armed on a locked phone, for 10 minutes and for 30 minutes | 4 | Not tested yet |
 | An answer goes on when the phone is locked in the middle of it, armed mode off | 4 | Not tested yet |

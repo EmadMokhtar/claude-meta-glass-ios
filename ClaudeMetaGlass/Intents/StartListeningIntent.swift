@@ -32,7 +32,8 @@ struct StartListeningIntent: AppIntent, ForegroundContinuableIntent {
             try await comeToTheScreen()
         }
         switch coordinator.trigger(from: .appIntent) {
-        case .accepted, .ignoredWhileThinking:
+        // `ignoredCommand` is only for commands of a headset.
+        case .accepted, .ignoredWhileThinking, .ignoredCommand:
             return .result()
         case .audioInUse:
             throw StartListeningError.audioInUse

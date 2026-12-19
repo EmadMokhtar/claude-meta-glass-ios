@@ -6,8 +6,20 @@ public enum TriggerKind: String, Sendable {
     case button
     /// The App Intent, started by the Action Button, a Shortcut or Siri (T2).
     case appIntent
-    /// A media button, such as a tap on the glasses (T3).
+    /// The play/pause button of a headset, for example a tap on the glasses (T3).
     case mediaButton
+    /// The command "play". A headset sends it for a tap, or by itself when the user puts it on.
+    case playCommand
+    /// The command "pause". A headset sends it for a tap, or by itself when the user takes it off.
+    case pauseCommand
+
+    /// False for a command that can arrive with no press of the user. Such a command must not start to record (ADR 0041).
+    var isAlwaysAPress: Bool {
+        switch self {
+        case .button, .appIntent, .mediaButton: true
+        case .playCommand, .pauseCommand: false
+        }
+    }
 }
 
 /// What the coordinator did with a trigger.
@@ -18,6 +30,8 @@ public enum TriggerResult: Sendable, Equatable {
     case ignoredWhileThinking
     /// The audio check uses the audio, so no turn can start (ADR 0033).
     case audioInUse
+    /// A command that a headset can also send with no tap, so it does nothing (ADR 0041).
+    case ignoredCommand
 }
 
 /// The last trigger and its result, for the Home screen. It shows in the hardware check if a trigger arrived.

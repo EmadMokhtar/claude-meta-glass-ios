@@ -1,7 +1,7 @@
 # 0038. The media button is a trigger only while armed mode is on
 
 - Date: 2026-12-19
-- Status: Accepted
+- Status: Superseded by [0041](0041-only-a-sure-press-of-a-media-button-counts.md)
 
 ## Context
 

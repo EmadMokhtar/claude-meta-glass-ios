@@ -133,12 +133,15 @@ public final class TurnCoordinator {
     /// - Thinking: does nothing (ADR 0032). An error sentence after a failure while thinking plays in the
     ///   speaking state, so a press stops it.
     ///
+    /// A command that a headset can also send with no press does nothing in every state (ADR 0041).
+    ///
     /// Every press that cancels something stops the speaker first, so a sentence never plays on.
     ///
     /// Returns what came of the trigger, and keeps it in `lastTrigger`. The caller may ignore the result.
     @discardableResult
     public func trigger(from kind: TriggerKind = .button) -> TriggerResult {
-        let result = act()
+        // The record shows in the hardware check that an ignored command arrived.
+        let result = kind.isAlwaysAPress ? act() : .ignoredCommand
         lastTrigger = TriggerRecord(kind: kind, result: result)
         return result
     }

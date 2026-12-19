@@ -1,4 +1,5 @@
 import CMGCore
+import MediaPlayer
 @testable import CMGTriggers
 import Testing
 
@@ -8,25 +9,25 @@ private final class FakeMediaControls: MediaControls {
     private(set) var addCount = 0
     private(set) var removeCount = 0
     private(set) var title: String?
-    private var onPress: (@Sendable () -> Void)?
+    private var onCommand: (@Sendable (TriggerKind) -> Void)?
 
-    func addHandlers(_ onPress: @escaping @Sendable () -> Void) {
+    func addHandlers(_ onCommand: @escaping @Sendable (TriggerKind) -> Void) {
         addCount += 1
-        self.onPress = onPress
+        self.onCommand = onCommand
     }
 
     func removeHandlers() {
         removeCount += 1
-        onPress = nil
+        onCommand = nil
     }
 
     func setNowPlaying(title: String?) {
         self.title = title
     }
 
-    /// The user presses a media button, for example with a tap on the glasses.
-    func press() {
-        onPress?()
+    /// iOS sends a command, for example after a tap on the glasses.
+    func send(_ kind: TriggerKind = .mediaButton) {
+        onCommand?(kind)
     }
 }
 
@@ -46,12 +47,37 @@ struct RemoteCommandTriggerTests {
     @Test func everyPressGivesOneEvent() async {
         trigger.start()
 
-        controls.press()
-        controls.press()
+        controls.send()
+        controls.send()
 
         var events = trigger.events.makeAsyncIterator()
         #expect(await events.next() == .mediaButton)
         #expect(await events.next() == .mediaButton)
+    }
+
+    /// The coordinator decides which command counts as a press, so each one arrives as what it is (ADR 0041).
+    @Test func everyCommandKeepsItsKind() async {
+        trigger.start()
+
+        controls.send(.playCommand)
+        controls.send(.pauseCommand)
+
+        var events = trigger.events.makeAsyncIterator()
+        #expect(await events.next() == .playCommand)
+        #expect(await events.next() == .pauseCommand)
+    }
+
+    @Test func theCommandsOfIOSHaveTheRightKinds() {
+        let center = MPRemoteCommandCenter.shared()
+        let kinds = Dictionary(uniqueKeysWithValues: SystemMediaControls.commands(of: center).map {
+            (ObjectIdentifier($0.command), $0.kind)
+        })
+
+        #expect(kinds == [
+            ObjectIdentifier(center.togglePlayPauseCommand): .mediaButton,
+            ObjectIdentifier(center.playCommand): .playCommand,
+            ObjectIdentifier(center.pauseCommand): .pauseCommand,
+        ])
     }
 
     @Test func startingShowsTheAppAsNowPlaying() {
@@ -84,7 +110,7 @@ struct RemoteCommandTriggerTests {
         trigger.stop()
 
         trigger.start()
-        controls.press()
+        controls.send()
 
         #expect(controls.addCount == 2)
         #expect(controls.title == "Claude Meta Glass")
