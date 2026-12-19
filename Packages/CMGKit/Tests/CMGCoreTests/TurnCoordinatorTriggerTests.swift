@@ -18,8 +18,11 @@ struct TurnCoordinatorTriggerTests {
         transcriber = FakeTranscriber(log: log)
         gateway = FakeGateway(log: log)
         coordinator = TurnCoordinator(
-            session: FakeAudioSession(log: log, routeAfterActivation: .none),
-            ownership: ownership,
+            voice: makeVoiceSession(
+                log: log,
+                session: FakeAudioSession(log: log, routeAfterActivation: .none),
+                ownership: ownership
+            ),
             cues: FakeCues(log: log),
             microphone: FakeMicrophonePermission(log: log),
             speech: FakeSpeechPermission(log: log),
@@ -73,6 +76,17 @@ struct TurnCoordinatorTriggerTests {
 
         #expect(coordinator.state == .thinking)
         #expect(coordinator.lastTrigger == TriggerRecord(kind: .mediaButton, result: .ignoredWhileThinking))
+    }
+
+    @Test func aTurnThatIsStoppedBeforeTheSessionStartsReleasesTheAudio() async {
+        coordinator.trigger()
+        // The turn task has not run yet, so the session was never activated.
+        coordinator.trigger()
+
+        await waitUntil { coordinator.state == .idle }
+
+        #expect(!log.entries.contains("activate(default)"))
+        #expect(ownership.owner == nil)
     }
 
     @Test func theTurnReleasesTheAudioAfterItsCleanup() async {

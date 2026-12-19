@@ -46,8 +46,7 @@ struct TurnCoordinatorInterruptionTests {
         speaker = FakeSpeaker(log: log)
         gateway = FakeGateway(log: log)
         coordinator = TurnCoordinator(
-            session: session,
-            ownership: AudioOwnership(),
+            voice: makeVoiceSession(log: log, session: session),
             cues: cues,
             microphone: microphone,
             speech: speech,
@@ -104,7 +103,7 @@ struct TurnCoordinatorInterruptionTests {
 
         await waitUntil { coordinator.state == .idle }
         // iOS has already deactivated the session, so the turn does not deactivate it.
-        #expect(log.entries == Self.startCalls + ["speaker.stop", "transcriber.cancel", "cue.stop"])
+        #expect(log.entries == Self.startCalls + ["speaker.stop", "transcriber.cancel", "engine.stop"])
         #expect(!transcriber.isTranscribing)
         // Every timer has stopped.
         #expect(clock.sleeperCount == 0)
@@ -120,7 +119,7 @@ struct TurnCoordinatorInterruptionTests {
         session.send(Self.routeLost)
 
         await waitUntil { coordinator.state == .idle }
-        #expect(log.entries == Self.startCalls + ["speaker.stop", "transcriber.cancel", "cue.stop", "deactivate"])
+        #expect(log.entries == Self.startCalls + ["speaker.stop", "transcriber.cancel", "engine.stop", "deactivate"])
         #expect(clock.sleeperCount == 0)
         #expect(gateway.requests.isEmpty)
         #expect(coordinator.failure == nil)
@@ -155,7 +154,7 @@ struct TurnCoordinatorInterruptionTests {
 
         await waitUntil { coordinator.state == .idle }
         // A phone call has the audio, so the sentence of the denied permission is not spoken (ADR 0027).
-        #expect(log.entries == ["permission", "activate(default)", "speaker.stop", "cue.stop"])
+        #expect(log.entries == ["permission", "activate(default)", "speaker.stop", "engine.stop"])
         #expect(speaker.sentences.isEmpty)
         // The permission was denied before the interruption, so its failure stays on the screen.
         #expect(coordinator.failure == .microphoneDenied)
@@ -181,7 +180,7 @@ struct TurnCoordinatorInterruptionTests {
             "speak(\(failure.spokenSentence))",
             "speaker.wait",
             "speaker.stop",
-            "cue.stop",
+            "engine.stop",
         ])
         // The failure came before the interruption, so it stays.
         #expect(coordinator.failure == failure)
@@ -198,7 +197,7 @@ struct TurnCoordinatorInterruptionTests {
 
         await waitUntil { coordinator.state == .idle }
         #expect(gateway.lastStreamWasCancelled)
-        #expect(log.entries == Self.askCalls + ["speaker.stop", "cue.stop"])
+        #expect(log.entries == Self.askCalls + ["speaker.stop", "engine.stop"])
         #expect(coordinator.failure == nil)
         // No answer was spoken, so there are no answer times.
         #expect(coordinator.lastAnswerTimings == nil)
@@ -213,7 +212,7 @@ struct TurnCoordinatorInterruptionTests {
 
         await waitUntil { coordinator.state == .idle }
         #expect(gateway.lastStreamWasCancelled)
-        #expect(log.entries == Self.askCalls + ["speaker.stop", "cue.stop", "deactivate"])
+        #expect(log.entries == Self.askCalls + ["speaker.stop", "engine.stop", "deactivate"])
         #expect(coordinator.failure == nil)
         #expect(coordinator.lastAnswerTimings == nil)
     }
@@ -243,7 +242,7 @@ struct TurnCoordinatorInterruptionTests {
 
         await waitUntil { coordinator.state == .idle }
         #expect(gateway.lastStreamWasCancelled)
-        #expect(log.entries == Self.askCalls + ["speak(\(Self.firstSentence))", "speaker.stop", "cue.stop"])
+        #expect(log.entries == Self.askCalls + ["speak(\(Self.firstSentence))", "speaker.stop", "engine.stop"])
         #expect(coordinator.failure == nil)
         // The answer has ended, so its times stay for the Home screen.
         #expect(coordinator.lastAnswerTimings == TurnTimings(endOfSpeech: .zero, firstText: .seconds(1), firstSound: .seconds(1)))
@@ -258,7 +257,7 @@ struct TurnCoordinatorInterruptionTests {
 
         await waitUntil { coordinator.state == .idle }
         #expect(gateway.lastStreamWasCancelled)
-        #expect(log.entries == Self.askCalls + ["speak(\(Self.firstSentence))", "speaker.stop", "cue.stop", "deactivate"])
+        #expect(log.entries == Self.askCalls + ["speak(\(Self.firstSentence))", "speaker.stop", "engine.stop", "deactivate"])
         #expect(coordinator.failure == nil)
         #expect(coordinator.lastAnswerTimings == TurnTimings(endOfSpeech: .zero, firstText: .seconds(1), firstSound: .seconds(1)))
     }
@@ -292,7 +291,7 @@ struct TurnCoordinatorInterruptionTests {
 
         // `stopNow()` ends the wait. The test does not open the gate.
         await waitUntil { coordinator.state == .idle }
-        #expect(log.entries.suffix(4) == ["speak(I am)", "speaker.wait", "speaker.stop", "cue.stop"])
+        #expect(log.entries.suffix(4) == ["speak(I am)", "speaker.wait", "speaker.stop", "engine.stop"])
     }
 
     // MARK: idle, and a turn that already ends
@@ -314,7 +313,7 @@ struct TurnCoordinatorInterruptionTests {
         await startListening()
         coordinator.trigger()
         await waitUntil { coordinator.state == .idle }
-        #expect(log.entries == Self.startCalls + ["speaker.stop", "transcriber.cancel", "cue.stop", "deactivate"])
+        #expect(log.entries == Self.startCalls + ["speaker.stop", "transcriber.cancel", "engine.stop", "deactivate"])
     }
 
     @Test func theNextTurnCanBeStoppedAgain() async {
@@ -331,8 +330,8 @@ struct TurnCoordinatorInterruptionTests {
 
         await waitUntil { coordinator.state == .idle }
         // The second turn releases the session, because only the first one was interrupted.
-        #expect(log.entries == Self.startCalls + ["speaker.stop", "transcriber.cancel", "cue.stop"]
-            + Self.startCalls + ["speaker.stop", "transcriber.cancel", "cue.stop", "deactivate"])
+        #expect(log.entries == Self.startCalls + ["speaker.stop", "transcriber.cancel", "engine.stop"]
+            + Self.startCalls + ["speaker.stop", "transcriber.cancel", "engine.stop", "deactivate"])
     }
 
     @Test func anEventWhileTheTurnEndsDoesNotCleanUpAgain() async {
@@ -351,6 +350,6 @@ struct TurnCoordinatorInterruptionTests {
 
         await waitUntil { coordinator.state == .idle }
         // One stop and one release only.
-        #expect(log.entries == Self.startCalls + ["speaker.stop", "transcriber.cancel", "cue.stop", "deactivate"])
+        #expect(log.entries == Self.startCalls + ["speaker.stop", "transcriber.cancel", "engine.stop", "deactivate"])
     }
 }

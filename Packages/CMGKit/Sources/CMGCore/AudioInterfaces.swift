@@ -81,8 +81,18 @@ public protocol AudioLoopback: AnyObject {
 public protocol CuePlaying: AnyObject {
     /// Plays the cue and returns when it has played.
     func play(_ cue: Cue) async throws
+}
 
-    /// Stops all audio of the engine that plays the cues.
+/// The running state of the audio engine, for `VoiceSession`.
+@MainActor
+public protocol EngineKeeping: AnyObject {
+    /// Called when iOS stopped the engine, for example because the route changed.
+    var onEngineStopped: (@MainActor () -> Void)? { get set }
+
+    /// Starts the engine when it does not run. Does nothing when it runs.
+    func keepRunning() throws
+
+    /// Stops all audio input and output of the engine. Call it before the session is deactivated.
     func stop()
 }
 

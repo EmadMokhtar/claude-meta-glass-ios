@@ -23,8 +23,8 @@ public struct ListeningLimits: Sendable {
 /// The state machine of a conversation turn. See "Turn state machine" in docs/PLAN.md.
 ///
 /// One turn runs at a time, in one task that the coordinator owns. Cancelling that task
-/// stops everything the turn does. The turn activates the audio session when it starts and
-/// deactivates it when it ends (the plan's "on demand" mode).
+/// stops everything the turn does. `VoiceSession` makes the audio session ready when the turn starts and
+/// releases it when the turn ends.
 ///
 /// A turn can hold several questions. After an answer, and after barge-in (the user interrupts the
 /// answer), the turn listens for a follow-up question (ADR 0023). The turn ends when the user says
@@ -60,8 +60,7 @@ public final class TurnCoordinator {
         state != .idle
     }
 
-    @ObservationIgnored private let session: any AudioSessionManaging
-    @ObservationIgnored private let ownership: AudioOwnership
+    @ObservationIgnored private let voice: VoiceSession
     @ObservationIgnored private let cues: any CuePlaying
     @ObservationIgnored private let microphone: any MicrophonePermission
     @ObservationIgnored private let speech: any SpeechPermission
@@ -85,14 +84,13 @@ public final class TurnCoordinator {
     /// Creates the coordinator. The app creates one per launch.
     ///
     /// - Parameters:
-    ///   - ownership: Who uses the audio. A turn starts only when the audio check does not use it (ADR 0033).
+    ///   - voice: The audio session for voice. A turn starts only when the audio check does not use the audio (ADR 0033).
     ///   - locale: Returns the language for speech recognition and for the gateway, for example `en-US`.
     ///     The coordinator reads it once per question.
     ///   - sessionID: The conversation ID for the gateway. Every turn of this coordinator uses it (ADR 0021).
     ///   - limits: The time limits of the listening phase.
     public init(
-        session: any AudioSessionManaging,
-        ownership: AudioOwnership,
+        voice: VoiceSession,
         cues: any CuePlaying,
         microphone: any MicrophonePermission,
         speech: any SpeechPermission,
@@ -104,8 +102,7 @@ public final class TurnCoordinator {
         sessionID: String = UUID().uuidString,
         limits: ListeningLimits = .plan
     ) {
-        self.session = session
-        self.ownership = ownership
+        self.voice = voice
         self.cues = cues
         self.microphone = microphone
         self.speech = speech
@@ -144,7 +141,7 @@ public final class TurnCoordinator {
     private func act() -> TriggerResult {
         switch state {
         case .idle:
-            guard ownership.claim(.voice) else {
+            guard voice.claimForTurn() else {
                 return .audioInUse
             }
             startTurn()
@@ -174,7 +171,7 @@ public final class TurnCoordinator {
     /// always wins". Every other event changes nothing.
     public func observeAudioSession() async {
         // Subscribe before anything else, so no event is lost.
-        let events = session.events
+        let events = voice.events
         for await event in events {
             handle(event)
         }
@@ -203,8 +200,6 @@ public final class TurnCoordinator {
     private func runTurn() async {
         let failure = await runTurnSteps()
         self.failure = failure
-        // The turn has released the session, so the audio check may use it again.
-        ownership.release(.voice)
         state = .idle
         turnTask = nil
         sessionStop = nil
@@ -214,10 +209,11 @@ public final class TurnCoordinator {
     private func runTurnSteps() async -> TurnFailure? {
         let deniedPermission = await missingPermission()
         guard !Task.isCancelled else {
+            voice.cancelTurn()
             return nil
         }
         do {
-            _ = try await session.activate(mode: .standard)
+            try await voice.beginTurn()
         } catch {
             // The session is not active, so nothing can be spoken.
             return deniedPermission ?? .audio(String(describing: error))
@@ -232,14 +228,7 @@ public final class TurnCoordinator {
             failure = await converse()
         }
 
-        // The engine stops before the session is released (ADR 0014).
-        cues.stop()
-        // After an interruption iOS has already deactivated the session.
-        if sessionStop != .interrupted {
-            // When iOS refuses, the session stays active. The next turn activates it again and
-            // releases it at its end, so nothing else needs to happen here.
-            try? await session.deactivate()
-        }
+        await voice.endTurn(interrupted: sessionStop == .interrupted)
         return failure
     }
 

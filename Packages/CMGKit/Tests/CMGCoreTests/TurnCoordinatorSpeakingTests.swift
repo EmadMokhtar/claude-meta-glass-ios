@@ -32,8 +32,7 @@ struct TurnCoordinatorSpeakingTests {
         speaker = FakeSpeaker(log: log)
         gateway = FakeGateway(log: log)
         coordinator = TurnCoordinator(
-            session: session,
-            ownership: AudioOwnership(),
+            voice: makeVoiceSession(log: log, session: session),
             cues: cues,
             microphone: microphone,
             speech: speech,
@@ -156,7 +155,7 @@ struct TurnCoordinatorSpeakingTests {
         clock.advance(by: .seconds(6))
 
         await waitUntil { coordinator.state == .idle }
-        #expect(log.entries.suffix(4) == ["transcriber.cancel", "cue(end)", "cue.stop", "deactivate"])
+        #expect(log.entries.suffix(4) == ["transcriber.cancel", "cue(end)", "engine.stop", "deactivate"])
         #expect(coordinator.failure == nil)
     }
 
@@ -230,7 +229,7 @@ struct TurnCoordinatorSpeakingTests {
             "startTurn(Hello)",
             "speak(I can't reach the gateway.)",
             "speaker.wait",
-            "cue.stop",
+            "engine.stop",
             "deactivate",
         ])
         #expect(coordinator.failure == .gateway(error))
@@ -250,7 +249,7 @@ struct TurnCoordinatorSpeakingTests {
             "startTurn(Hello)",
             "speak(I can't reach the gateway.)",
             "speaker.wait",
-            "cue.stop",
+            "engine.stop",
             "deactivate",
         ])
         #expect(coordinator.failure == .gateway(error))
@@ -289,7 +288,7 @@ struct TurnCoordinatorSpeakingTests {
             "speaker.stop",
             "speak(Something went wrong. Please try again.)",
             "speaker.wait",
-            "cue.stop",
+            "engine.stop",
             "deactivate",
         ])
         if case let .gateway(error) = coordinator.failure {
@@ -312,7 +311,7 @@ struct TurnCoordinatorSpeakingTests {
             "startTurn(Hello)",
             "speak(Something went wrong. Please try again.)",
             "speaker.wait",
-            "cue.stop",
+            "engine.stop",
             "deactivate",
         ])
         #expect(coordinator.failure == .gateway(GatewayError(code: .unknown, message: String(describing: CancellationError()))))
@@ -337,7 +336,7 @@ struct TurnCoordinatorSpeakingTests {
             "speak(The gateway token is wrong. Check it in Settings.)",
             "speaker.wait",
             "speaker.stop",
-            "cue.stop",
+            "engine.stop",
             "deactivate",
         ])
         // The turn still ends with the failure. It does not listen again.
@@ -361,7 +360,7 @@ struct TurnCoordinatorSpeakingTests {
             "speaker.stop",
             "speak(Claude is busy right now. Try again in a moment.)",
             "speaker.wait",
-            "cue.stop",
+            "engine.stop",
             "deactivate",
         ])
         #expect(coordinator.failure == .gateway(error))

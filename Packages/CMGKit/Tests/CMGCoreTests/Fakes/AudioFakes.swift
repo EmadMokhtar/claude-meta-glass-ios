@@ -138,10 +138,53 @@ final class FakeCues: CuePlaying {
         log.append("cue(\(cue.rawValue))")
         onPlay?(cue)
     }
+}
+
+/// The audio engine, as `VoiceSession` sees it.
+@MainActor
+final class FakeEngine: EngineKeeping {
+    private let log: CallLog
+    var onEngineStopped: (@MainActor () -> Void)?
+    /// The errors of the next calls of `keepRunning()`, one per call. With none left, the calls succeed.
+    var keepRunningErrors: [FakeAudioError] = []
+
+    init(log: CallLog) {
+        self.log = log
+    }
+
+    func keepRunning() throws {
+        log.append("engine.keepRunning")
+        guard keepRunningErrors.isEmpty else {
+            throw keepRunningErrors.removeFirst()
+        }
+    }
 
     func stop() {
-        log.append("cue.stop")
+        log.append("engine.stop")
     }
+
+    /// iOS stops the engine, for example because the route changed.
+    func simulateStop() {
+        onEngineStopped?()
+    }
+}
+
+/// Makes the voice session of a test: on demand, with the fakes of the test.
+@MainActor
+func makeVoiceSession(
+    log: CallLog,
+    session: FakeAudioSession,
+    ownership: AudioOwnership = AudioOwnership(),
+    microphone: FakeMicrophonePermission? = nil,
+    clock: TestClock = TestClock()
+) -> VoiceSession {
+    VoiceSession(
+        session: session,
+        engine: FakeEngine(log: log),
+        microphone: microphone ?? FakeMicrophonePermission(log: log),
+        ownership: ownership,
+        clock: clock
+    )
 }
 
 @MainActor

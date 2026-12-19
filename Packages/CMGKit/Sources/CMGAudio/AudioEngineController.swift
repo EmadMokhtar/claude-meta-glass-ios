@@ -35,7 +35,7 @@ enum AudioEngineError: Error, Equatable, CustomStringConvertible {
 /// new engine, and the step that was running is run once more (ADR 0017).
 /// `stop()` removes the input tap and throws the engine away.
 @MainActor
-public final class AudioEngineController: AudioLoopback, CuePlaying {
+public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeeping {
     private struct Graph {
         let engine: AVAudioEngine
         let cuePlayer: AVAudioPlayerNode
@@ -54,6 +54,7 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
     /// Who holds the tap on input bus 0 of `graph`. The recording and the recogniser must never both tap it.
     /// Internal, so tests can set the holder without audio hardware.
     var inputBusTap = InputBusTap()
+    public var onEngineStopped: (@MainActor () -> Void)?
 
     public init() {
         var buffers: [Cue: AVAudioPCMBuffer] = [:]
@@ -119,6 +120,10 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
             let graph = try runningGraph(recordingFormat: format)
             try await play(recording, on: graph.recordingPlayer, of: graph.engine)
         }
+    }
+
+    public func keepRunning() throws {
+        _ = try runningGraph()
     }
 
     public func stop() {

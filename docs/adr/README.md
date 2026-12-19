@@ -41,3 +41,4 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0031](0031-keep-the-screen-awake-during-a-turn.md) | Keep the screen awake during a turn | Accepted |
 | [0032](0032-trigger-and-error-sentence-while-thinking.md) | The trigger does nothing while thinking, but it stops an error sentence | Accepted |
 | [0033](0033-audio-ownership-guard.md) | One owner of the audio, also for triggers that skip the button | Accepted |
+| [0034](0034-voice-session-owns-the-session-lifetime.md) | VoiceSession owns the lifetime of the audio session for voice | Accepted |

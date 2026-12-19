@@ -32,8 +32,7 @@ struct TurnCoordinatorListeningTests {
         speaker = FakeSpeaker(log: log)
         gateway = FakeGateway(log: log)
         coordinator = TurnCoordinator(
-            session: session,
-            ownership: AudioOwnership(),
+            voice: makeVoiceSession(log: log, session: session),
             cues: cues,
             microphone: microphone,
             speech: speech,
@@ -202,8 +201,7 @@ struct TurnCoordinatorListeningTests {
 
     @Test func everyQuestionUsesTheSessionIDOfTheCoordinator() async {
         let coordinator = TurnCoordinator(
-            session: session,
-            ownership: AudioOwnership(),
+            voice: makeVoiceSession(log: log, session: session),
             cues: cues,
             microphone: microphone,
             speech: speech,
@@ -250,7 +248,7 @@ struct TurnCoordinatorListeningTests {
         clock.advance(by: .milliseconds(1))
 
         await waitUntil { coordinator.state == .idle }
-        #expect(log.entries == Self.startCalls + ["transcriber.cancel", "cue(end)", "cue.stop", "deactivate"])
+        #expect(log.entries == Self.startCalls + ["transcriber.cancel", "cue(end)", "engine.stop", "deactivate"])
         #expect(gateway.requests.isEmpty)
         #expect(coordinator.failure == nil)
     }
@@ -270,7 +268,7 @@ struct TurnCoordinatorListeningTests {
         clock.advance(by: .milliseconds(4_800))
 
         await waitUntil { coordinator.state == .idle }
-        #expect(log.entries == Self.startCalls + ["transcriber.cancel", "cue(end)", "cue.stop", "deactivate"])
+        #expect(log.entries == Self.startCalls + ["transcriber.cancel", "cue(end)", "engine.stop", "deactivate"])
         #expect(gateway.requests.isEmpty)
     }
 
@@ -280,7 +278,7 @@ struct TurnCoordinatorListeningTests {
         transcriber.send(.final("  "))
 
         await waitUntil { coordinator.state == .idle }
-        #expect(log.entries == Self.startCalls + ["transcriber.cancel", "cue(end)", "cue.stop", "deactivate"])
+        #expect(log.entries == Self.startCalls + ["transcriber.cancel", "cue(end)", "engine.stop", "deactivate"])
         #expect(gateway.requests.isEmpty)
     }
 
@@ -294,7 +292,7 @@ struct TurnCoordinatorListeningTests {
 
         await waitUntil { coordinator.state == .idle }
         // The speaker stops first, so a trigger always cuts a sentence at once.
-        #expect(log.entries == Self.startCalls + ["speaker.stop", "transcriber.cancel", "cue.stop", "deactivate"])
+        #expect(log.entries == Self.startCalls + ["speaker.stop", "transcriber.cancel", "engine.stop", "deactivate"])
         #expect(gateway.requests.isEmpty)
         #expect(clock.sleeperCount == 0)
     }
@@ -335,7 +333,7 @@ struct TurnCoordinatorListeningTests {
         gate.open()
 
         await waitUntil { coordinator.state == .idle }
-        #expect(log.entries == ["permission", "speech-permission", "activate(default)", "speaker.stop", "cue.stop", "deactivate"])
+        #expect(log.entries == ["permission", "speech-permission", "activate(default)", "speaker.stop", "engine.stop", "deactivate"])
     }
 
     @Test func triggerWhileTheSessionStartsSpeaksNoDeniedPermission() async {
@@ -350,7 +348,7 @@ struct TurnCoordinatorListeningTests {
 
         await waitUntil { coordinator.state == .idle }
         // The user stopped the turn, so the sentence of the denied permission is not spoken.
-        #expect(log.entries == ["permission", "activate(default)", "speaker.stop", "cue.stop", "deactivate"])
+        #expect(log.entries == ["permission", "activate(default)", "speaker.stop", "engine.stop", "deactivate"])
         #expect(speaker.sentences.isEmpty)
         #expect(coordinator.failure == .microphoneDenied)
     }
@@ -372,7 +370,7 @@ struct TurnCoordinatorListeningTests {
             "speak(\(TurnFailure.microphoneDenied.spokenSentence))",
             "speaker.wait",
             "speaker.stop",
-            "cue.stop",
+            "engine.stop",
             "deactivate",
         ])
         #expect(coordinator.failure == .microphoneDenied)
@@ -398,7 +396,7 @@ struct TurnCoordinatorListeningTests {
 
         gate.open()
         await waitUntil { coordinator.state == .idle }
-        #expect(log.entries.suffix(2) == ["cue.stop", "deactivate"])
+        #expect(log.entries.suffix(2) == ["engine.stop", "deactivate"])
         #expect(coordinator.failure == .speechDenied)
         #expect(gateway.requests.isEmpty)
     }
@@ -414,7 +412,7 @@ struct TurnCoordinatorListeningTests {
             "activate(default)",
             "speak(\(TurnFailure.microphoneDenied.spokenSentence))",
             "speaker.wait",
-            "cue.stop",
+            "engine.stop",
             "deactivate",
         ])
         #expect(coordinator.failure == .microphoneDenied)
@@ -432,7 +430,7 @@ struct TurnCoordinatorListeningTests {
             "transcriber.cancel",
             "speak(\(failure.spokenSentence))",
             "speaker.wait",
-            "cue.stop",
+            "engine.stop",
             "deactivate",
         ])
         #expect(coordinator.failure == failure)

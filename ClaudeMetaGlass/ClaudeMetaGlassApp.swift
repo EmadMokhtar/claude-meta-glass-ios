@@ -44,20 +44,22 @@ final class AppComposition {
         // The audio check and voice cannot use the audio together, whatever starts them (ADR 0033).
         let ownership = AudioOwnership()
 
+        let clock = SystemTurnClock()
+        let voice = VoiceSession(session: session, engine: engine, microphone: microphone, ownership: ownership, clock: clock)
+
         self.settings = settings
         self.tokens = tokens
         self.gateway = gateway
         audioCheck = AudioCheck(session: session, loopback: engine, cues: engine, permission: microphone, ownership: ownership)
         coordinator = TurnCoordinator(
-            session: session,
-            ownership: ownership,
+            voice: voice,
             cues: engine,
             microphone: microphone,
             speech: SpeechRecognitionPermission(),
             transcriber: SystemTranscriber(engine: engine),
             speaker: SystemSpeaker(locale: { settings.localeIdentifier }),
             gateway: gateway,
-            clock: SystemTurnClock(),
+            clock: clock,
             locale: { settings.localeIdentifier }
         )
     }
