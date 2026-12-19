@@ -25,3 +25,18 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0015](0015-prefer-first-hfp-input.md) | Prefer the first Bluetooth HFP input | Accepted |
 | [0016](0016-default-audio-mode.md) | Use the default audio mode | Accepted |
 | [0017](0017-rebuild-engine-and-retry-once.md) | Rebuild the audio engine and run the step once more after iOS stops it | Accepted |
+| [0018](0018-sentence-boundary-rules.md) | Sentence boundary rules of the chunker, and the chunker lives in CMGCore | Accepted |
+| [0019](0019-gateway-configuration-read-per-request.md) | The gateway client reads its configuration on every request | Accepted |
+| [0020](0020-timers-in-the-coordinator.md) | The coordinator runs the listening timers | Accepted |
+| [0021](0021-session-id-per-launch.md) | One session ID per app launch | Accepted |
+| [0022](0022-trigger-while-thinking.md) | The trigger does nothing while thinking | Superseded by [0032](0032-trigger-and-error-sentence-while-thinking.md) |
+| [0023](0023-start-cue-for-follow-up.md) | Play the start cue before a follow-up question | Accepted |
+| [0024](0024-shared-engine-no-speech-symbol-sentences-speaker-bookkeeping.md) | The transcriber uses the shared audio engine, hearing no speech is not an error, sentences of only symbols are skipped, and the speaker bookkeeping is tested | Accepted |
+| [0025](0025-local-network-key-in-milestone-3.md) | Add the local network key in Milestone 3 | Accepted |
+| [0026](0026-gateway-stream-failure-rules.md) | Rules for how the gateway stream fails | Accepted |
+| [0027](0027-interruptions-and-lost-routes-in-milestone-3.md) | Interruptions and lost routes stop the turn in Milestone 3 | Accepted |
+| [0028](0028-input-bus-ownership.md) | One owner at a time for the microphone input of the audio engine | Accepted |
+| [0029](0029-default-speech-language.md) | The default speech language is the device language with its region | Accepted |
+| [0030](0030-times-on-screen.md) | The times on the Home screen | Accepted |
+| [0031](0031-keep-the-screen-awake-during-a-turn.md) | Keep the screen awake during a turn | Accepted |
+| [0032](0032-trigger-and-error-sentence-while-thinking.md) | The trigger does nothing while thinking, but it stops an error sentence | Accepted |

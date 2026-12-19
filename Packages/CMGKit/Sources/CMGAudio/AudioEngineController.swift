@@ -9,6 +9,9 @@ enum AudioEngineError: Error, Equatable, CustomStringConvertible {
     case engineStopped
     /// This many parts of the recording could not be copied, so the recording has gaps.
     case recordingHasGaps(Int)
+    /// The microphone input has a tap already, from the recording or from speech recognition.
+    /// A second tap on the same bus would crash the app, so it is refused (ADR 0028).
+    case inputInUse
 
     var description: String {
         switch self {
@@ -17,18 +20,20 @@ enum AudioEngineError: Error, Equatable, CustomStringConvertible {
         case .cueUnavailable: "The cue sound could not be made."
         case .engineStopped: "iOS stopped the audio engine twice, probably because the route changed."
         case let .recordingHasGaps(count): "\(count) parts of the recording could not be copied, so it has gaps."
+        case .inputInUse: "The microphone is already in use by the audio check or by a voice turn. Wait until it has finished."
         }
     }
 }
 
-/// One `AVAudioEngine` for the cue sounds, the recording and the playback, so all three use
-/// the same audio route. See "Audio session" in docs/PLAN.md.
+/// One `AVAudioEngine` for the cue sounds, the recording, the playback and the input of the
+/// speech recogniser, so all of them use the same audio route. See "Audio session" in docs/PLAN.md
+/// and ADR 0024.
 ///
 /// The engine is built on first use, after the session is active, so it reads the input
 /// format of the active route (8 or 16 kHz on Bluetooth HFP). No sample rate is fixed in code.
 /// When iOS stops the engine because the route or its format changed, the next step builds a
 /// new engine, and the step that was running is run once more (ADR 0017).
-/// `stop()` throws the engine away.
+/// `stop()` removes the input tap and throws the engine away.
 @MainActor
 public final class AudioEngineController: AudioLoopback, CuePlaying {
     private struct Graph {
@@ -46,6 +51,9 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
     private let cueBuffers: [Cue: AVAudioPCMBuffer]
     private var graph: Graph?
     private var recording: [AVAudioPCMBuffer] = []
+    /// Who holds the tap on input bus 0 of `graph`. The recording and the recogniser must never both tap it.
+    /// Internal, so tests can set the holder without audio hardware.
+    var inputBusTap = InputBusTap()
 
     public init() {
         var buffers: [Cue: AVAudioPCMBuffer] = [:]
@@ -65,8 +73,18 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
         }
     }
 
+    /// Records from the input for `duration`, with a tap on input bus 0.
+    ///
+    /// Throws `AudioEngineError.inputInUse` when another tap holds bus 0 already: the tap of speech
+    /// recognition (`startInputTap(_:)`) or another recording. The two cannot run together, so the
+    /// audio check and a voice turn exclude each other (ADR 0028). Nothing is changed in that case.
     public func record(for duration: Duration) async throws {
         try await retryingOnceIfEngineStopped {
+            // Claim the bus first. Then a refused recording does not touch the engine or the other tap.
+            try inputBusTap.claim(.recording)
+            defer {
+                inputBusTap.release(.recording)
+            }
             let graph = try runningGraph()
             let store = RecordingStore()
             let input = graph.engine.inputNode
@@ -108,6 +126,43 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
         tearDownGraph()
     }
 
+    /// Sends every buffer of the current input to `consumer`, until `stopInputTap()` or `stop()`.
+    ///
+    /// Builds the running graph first when there is none, so the tap reads the format of the active route.
+    /// iOS calls `consumer` on an audio thread. A tap of this method that runs already is replaced.
+    /// When iOS stops the engine because the route changed, the next step builds a new engine without the tap.
+    ///
+    /// Throws `AudioEngineError.inputInUse` when the recording (`record(for:)`) holds bus 0: the two cannot
+    /// run together, so the audio check and a voice turn exclude each other (ADR 0028).
+    /// The engine and the recording's tap stay as they were in that case.
+    /// Throws `AudioEngineError.noInput` when the input has no sample rate or no channels, for example while
+    /// the route changes. Then no tap is installed, and the bus is free.
+    public func startInputTap(_ consumer: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
+        // Check first, so a refused tap does not rebuild the engine under the recording.
+        try inputBusTap.checkAvailable(to: .recognition)
+        let graph = try runningGraph()
+        // A second tap on the same bus raises an Objective-C exception (a crash), so the old one goes first.
+        stopInputTap()
+        // The engine may run from an earlier step, and the route may have changed since. While the route changes,
+        // the input can have no sample rate or no channels, and a tap with that format raises an Objective-C
+        // exception too. So the format is checked here, before the bus is claimed.
+        try Self.checkInputFormat(graph.engine.inputNode.outputFormat(forBus: 0))
+        try inputBusTap.claim(.recognition)
+        // Format nil: the tap uses the input's current format, which cannot mismatch the hardware.
+        // 1 024 frames, as in Apple's speech sample: smaller buffers reach the recogniser sooner. iOS may use another size.
+        graph.engine.inputNode.installTap(onBus: 0, bufferSize: 1_024, format: nil, block: Self.tapBlock(sendingTo: consumer))
+    }
+
+    /// Removes the tap of `startInputTap(_:)`. Does nothing when that tap is not installed.
+    /// It never removes the tap of a running recording.
+    public func stopInputTap() {
+        guard inputBusTap.owner == .recognition else {
+            return
+        }
+        graph?.engine.inputNode.removeTap(onBus: 0)
+        inputBusTap.release(.recognition)
+    }
+
     /// A running graph. Builds a new one when there is none, when iOS stopped the engine,
     /// or when the recording player needs another format.
     private func runningGraph(recordingFormat: AVAudioFormat? = nil) throws -> Graph {
@@ -124,6 +179,7 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
         guard let graph else {
             return
         }
+        stopInputTap()
         NotificationCenter.default.removeObserver(graph.configurationObserver)
         graph.cuePlayer.stop()
         graph.recordingPlayer.stop()
@@ -136,9 +192,7 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
     private func buildGraph(recordingFormat: AVAudioFormat?) throws -> Graph {
         let engine = AVAudioEngine()
         let inputFormat = engine.inputNode.outputFormat(forBus: 0)
-        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
-            throw AudioEngineError.noInput
-        }
+        try Self.checkInputFormat(inputFormat)
         guard let cueFormat = cueBuffers[.start]?.format else {
             throw AudioEngineError.cueUnavailable
         }
@@ -176,6 +230,15 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
             recordingFormat: playerFormat,
             configurationObserver: observer
         )
+    }
+
+    /// Throws `AudioEngineError.noInput` when the input format has no sample rate or no channels.
+    /// That is the format of a missing input, and of an input while the route changes. A tap or a
+    /// connection with it raises an Objective-C exception, which Swift cannot catch.
+    nonisolated static func checkInputFormat(_ format: AVAudioFormat) throws {
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            throw AudioEngineError.noInput
+        }
     }
 
     /// Plays the buffers one after the other and returns when the last one has played.
@@ -219,6 +282,13 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
     private nonisolated static func tapBlock(writingTo store: RecordingStore) -> AVAudioNodeTapBlock {
         { buffer, _ in
             store.add(copyOf: buffer)
+        }
+    }
+
+    /// Made outside the main actor on purpose, for the same reason as `tapBlock(writingTo:)`.
+    private nonisolated static func tapBlock(sendingTo consumer: @escaping @Sendable (AVAudioPCMBuffer) -> Void) -> AVAudioNodeTapBlock {
+        { buffer, _ in
+            consumer(buffer)
         }
     }
 }
