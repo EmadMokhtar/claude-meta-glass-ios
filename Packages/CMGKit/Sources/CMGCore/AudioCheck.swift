@@ -42,6 +42,9 @@ public enum AudioCheckFailure: Sendable, Equatable {
 /// The session lifetime follows the plan's "on demand" mode: the test activates the
 /// session and deactivates it at the end. The user can also hold the session active,
 /// to see the Bluetooth HFP route and how it changes when the glasses are folded.
+///
+/// While a test runs or the user holds the session, the audio check owns the audio, so no voice turn can start.
+/// While voice owns the audio, a test and the hold do nothing (ADR 0033).
 @MainActor
 @Observable
 public final class AudioCheck {
@@ -67,6 +70,7 @@ public final class AudioCheck {
     @ObservationIgnored private let loopback: any AudioLoopback
     @ObservationIgnored private let cues: any CuePlaying
     @ObservationIgnored private let permission: any MicrophonePermission
+    @ObservationIgnored private let ownership: AudioOwnership
     @ObservationIgnored private let recordDuration: Duration
     @ObservationIgnored private var testTask: Task<Void, Never>?
     /// Set when a session event stops the test, so the test can report why.
@@ -77,12 +81,14 @@ public final class AudioCheck {
         loopback: any AudioLoopback,
         cues: any CuePlaying,
         permission: any MicrophonePermission,
+        ownership: AudioOwnership,
         recordDuration: Duration = .seconds(5)
     ) {
         self.session = session
         self.loopback = loopback
         self.cues = cues
         self.permission = permission
+        self.ownership = ownership
         self.recordDuration = recordDuration
     }
 
@@ -98,9 +104,9 @@ public final class AudioCheck {
     }
 
     /// Plays the start cue, records for the record duration, plays the confirm cue,
-    /// plays the recording back and plays the end cue. Does nothing while a test runs.
+    /// plays the recording back and plays the end cue. Does nothing while a test runs, or while voice uses the audio.
     public func runLoopbackTest() async {
-        guard !isBusy, testTask == nil else {
+        guard !isBusy, testTask == nil, ownership.claim(.audioCheck) else {
             return
         }
         phase = .starting
@@ -115,14 +121,15 @@ public final class AudioCheck {
         }
     }
 
-    /// Holds the session active, or releases it. Does nothing while busy.
+    /// Holds the session active, or releases it. Does nothing while busy, or while voice uses the audio.
     public func setSessionActive(_ active: Bool) async {
-        guard !isBusy, active != isSessionActive else {
+        guard !isBusy, active != isSessionActive, ownership.claim(.audioCheck) else {
             return
         }
         isChangingSession = true
         defer {
             isChangingSession = false
+            releaseAudioWhenUnused()
         }
         if active {
             do {
@@ -170,6 +177,15 @@ public final class AudioCheck {
         let outcome = await runStepsAndCleanUp()
         testTask = nil
         phase = outcome
+        releaseAudioWhenUnused()
+    }
+
+    /// Gives the audio back when no test runs and the user does not hold the session.
+    private func releaseAudioWhenUnused() {
+        guard !isBusy, !isSessionActive else {
+            return
+        }
+        ownership.release(.audioCheck)
     }
 
     /// Returns the final phase of the test.
@@ -236,6 +252,8 @@ public final class AudioCheck {
             // iOS has already deactivated the session.
             isSessionActive = false
             stopTest(because: .interrupted)
+            // A running test gives the audio back at its end.
+            releaseAudioWhenUnused()
         case .interruptionEnded:
             // Milestone 2 does not restart audio by itself. The user starts a new test.
             break

@@ -52,6 +52,8 @@ public final class TurnCoordinator {
     public private(set) var lastAnswerTimings: TurnTimings?
     /// Why the last turn failed. Nil while a turn runs and after a turn without failure.
     public private(set) var failure: TurnFailure?
+    /// The last trigger and what came of it. Nil before the first trigger.
+    public private(set) var lastTrigger: TriggerRecord?
 
     /// True while a turn runs.
     public var isBusy: Bool {
@@ -59,6 +61,7 @@ public final class TurnCoordinator {
     }
 
     @ObservationIgnored private let session: any AudioSessionManaging
+    @ObservationIgnored private let ownership: AudioOwnership
     @ObservationIgnored private let cues: any CuePlaying
     @ObservationIgnored private let microphone: any MicrophonePermission
     @ObservationIgnored private let speech: any SpeechPermission
@@ -82,12 +85,14 @@ public final class TurnCoordinator {
     /// Creates the coordinator. The app creates one per launch.
     ///
     /// - Parameters:
+    ///   - ownership: Who uses the audio. A turn starts only when the audio check does not use it (ADR 0033).
     ///   - locale: Returns the language for speech recognition and for the gateway, for example `en-US`.
     ///     The coordinator reads it once per question.
     ///   - sessionID: The conversation ID for the gateway. Every turn of this coordinator uses it (ADR 0021).
     ///   - limits: The time limits of the listening phase.
     public init(
         session: any AudioSessionManaging,
+        ownership: AudioOwnership,
         cues: any CuePlaying,
         microphone: any MicrophonePermission,
         speech: any SpeechPermission,
@@ -100,6 +105,7 @@ public final class TurnCoordinator {
         limits: ListeningLimits = .plan
     ) {
         self.session = session
+        self.ownership = ownership
         self.cues = cues
         self.microphone = microphone
         self.speech = speech
@@ -115,9 +121,9 @@ public final class TurnCoordinator {
         }
     }
 
-    /// The talk button.
+    /// The talk button, and every other trigger.
     ///
-    /// - Idle: starts a turn.
+    /// - Idle: starts a turn, unless the audio check uses the audio (ADR 0033).
     /// - Listening: cancels the turn.
     /// - Speaking: barge-in. The voice stops at once, the answer stream is cancelled,
     ///   and the turn listens for the next question.
@@ -125,9 +131,22 @@ public final class TurnCoordinator {
     ///   speaking state, so a press stops it.
     ///
     /// Every press that cancels something stops the speaker first, so a sentence never plays on.
-    public func trigger() {
+    ///
+    /// Returns what came of the trigger, and keeps it in `lastTrigger`. The caller may ignore the result.
+    @discardableResult
+    public func trigger(from kind: TriggerKind = .button) -> TriggerResult {
+        let result = act()
+        lastTrigger = TriggerRecord(kind: kind, result: result)
+        return result
+    }
+
+    /// Does what the trigger asks for in the current state.
+    private func act() -> TriggerResult {
         switch state {
         case .idle:
+            guard ownership.claim(.voice) else {
+                return .audioInUse
+            }
             startTurn()
         case .listening:
             // A failure sentence may play while the state is listening.
@@ -142,8 +161,9 @@ public final class TurnCoordinator {
             answerTask?.cancel()
         case .thinking, .capturing:
             // The table has no row for a trigger while thinking (ADR 0032).
-            break
+            return .ignoredWhileThinking
         }
+        return .accepted
     }
 
     /// Reads the route changes and interruptions of the audio session until the calling task
@@ -183,6 +203,8 @@ public final class TurnCoordinator {
     private func runTurn() async {
         let failure = await runTurnSteps()
         self.failure = failure
+        // The turn has released the session, so the audio check may use it again.
+        ownership.release(.voice)
         state = .idle
         turnTask = nil
         sessionStop = nil

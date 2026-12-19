@@ -41,13 +41,16 @@ final class AppComposition {
         // The client asks for the address and the token on every request, so a change in Settings applies at once (ADR 0019).
         let gateway = HTTPGatewayClient(configuration: { gatewayConfiguration(settings: settings, tokens: tokens) })
         let microphone = SystemMicrophonePermission()
+        // The audio check and voice cannot use the audio together, whatever starts them (ADR 0033).
+        let ownership = AudioOwnership()
 
         self.settings = settings
         self.tokens = tokens
         self.gateway = gateway
-        audioCheck = AudioCheck(session: session, loopback: engine, cues: engine, permission: microphone)
+        audioCheck = AudioCheck(session: session, loopback: engine, cues: engine, permission: microphone, ownership: ownership)
         coordinator = TurnCoordinator(
             session: session,
+            ownership: ownership,
             cues: engine,
             microphone: microphone,
             speech: SpeechRecognitionPermission(),

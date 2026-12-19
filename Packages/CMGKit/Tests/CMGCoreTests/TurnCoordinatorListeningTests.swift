@@ -33,6 +33,7 @@ struct TurnCoordinatorListeningTests {
         gateway = FakeGateway(log: log)
         coordinator = TurnCoordinator(
             session: session,
+            ownership: AudioOwnership(),
             cues: cues,
             microphone: microphone,
             speech: speech,
@@ -202,6 +203,7 @@ struct TurnCoordinatorListeningTests {
     @Test func everyQuestionUsesTheSessionIDOfTheCoordinator() async {
         let coordinator = TurnCoordinator(
             session: session,
+            ownership: AudioOwnership(),
             cues: cues,
             microphone: microphone,
             speech: speech,

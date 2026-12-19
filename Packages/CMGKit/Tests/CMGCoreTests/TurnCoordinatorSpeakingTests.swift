@@ -33,6 +33,7 @@ struct TurnCoordinatorSpeakingTests {
         gateway = FakeGateway(log: log)
         coordinator = TurnCoordinator(
             session: session,
+            ownership: AudioOwnership(),
             cues: cues,
             microphone: microphone,
             speech: speech,
