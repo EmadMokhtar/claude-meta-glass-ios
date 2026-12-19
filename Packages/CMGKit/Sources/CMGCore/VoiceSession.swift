@@ -25,6 +25,11 @@ public enum ArmedStop: Sendable, Equatable {
     case refused(String)
 }
 
+/// iOS took the session away while the app waited for it.
+private struct SessionLostError: Error, CustomStringConvertible {
+    let description = "Another app or a call took the audio."
+}
+
 /// Owns the life of the audio session for voice. `TurnCoordinator` asks it to begin and to end a turn, and
 /// does not call the audio session itself (ADR 0034). See "Audio session" in docs/PLAN.md.
 ///
@@ -63,6 +68,8 @@ public final class VoiceSession {
     @ObservationIgnored private var isSessionHeld = false
     /// True from the start of an interruption until its end, or until iOS gives the session back.
     @ObservationIgnored private var isInterrupted = false
+    /// How often iOS has taken the session away. A step that waits for iOS compares it before and after the wait.
+    @ObservationIgnored private var lossCount = 0
     /// iOS ends the app when the user takes the permission away, so a yes stays true.
     @ObservationIgnored private var isMicrophoneAllowed = false
     /// The last change of the session. The next one waits for it.
@@ -145,6 +152,7 @@ public final class VoiceSession {
         switch event {
         case .interruptionBegan:
             // iOS has deactivated the session.
+            lossCount += 1
             isInterrupted = true
             isSessionHeld = false
             guard isOn else {
@@ -365,7 +373,12 @@ public final class VoiceSession {
         while true {
             do {
                 if !isSessionHeld {
+                    let lossesBefore = lossCount
                     _ = try await session.activate(mode: .standard)
+                    // An interruption can begin during the wait. Then iOS has the session again, whatever it answered.
+                    guard lossCount == lossesBefore else {
+                        throw SessionLostError()
+                    }
                     isSessionHeld = true
                     isInterrupted = false
                 }

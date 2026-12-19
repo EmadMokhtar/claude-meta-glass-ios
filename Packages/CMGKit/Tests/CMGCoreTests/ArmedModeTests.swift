@@ -416,6 +416,57 @@ struct ArmedModeTests {
         #expect(ownership.owner == .voice)
     }
 
+    /// The call begins while iOS still starts the session. The answer "active" comes after the event and is not true any more.
+    @Test func aCallThatBeginsWhileTheSessionStartsIsNotForgotten() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        let gate = Gate()
+        session.activationGate = gate
+        let arming = Task { await voice.setArmed(true) }
+        await waitUntil { gate.isWaiting }
+        session.send(.interruptionBegan)
+        await waitUntil { voice.armedState == .paused }
+        session.activationGate = nil
+        gate.open()
+        await arming.value
+        #expect(voice.armedState == .paused)
+        let start = log.entries.count
+
+        // No end event comes, so the user opens the app.
+        await voice.rearmIfNeeded()
+
+        #expect(entries(after: start) == ["activate(default)", "engine.keepRunning"])
+        #expect(voice.armedState == .armed)
+    }
+
+    @Test func aCallThatBeginsWhileATurnTakesTheSessionLeavesArmedModePaused() async {
+        let observer = observe()
+        defer { observer.cancel() }
+        _ = await arm()
+        session.send(.interruptionBegan)
+        await waitUntil { voice.armedState == .paused }
+        let gate = Gate()
+        session.activationGate = gate
+        coordinator.trigger(from: .appIntent)
+        await waitUntil { gate.isWaiting }
+        let start = log.entries.count
+
+        session.send(.interruptionBegan)
+        await settle()
+        session.activationGate = nil
+        gate.open()
+
+        await waitUntil { coordinator.state == .idle }
+        await settle()
+        #expect(voice.armedState == .paused)
+        #expect(!entries(after: start).contains("engine.keepRunning"))
+        #expect(coordinator.failure == nil)
+
+        session.send(.interruptionEnded(shouldResume: true))
+        await waitUntil { voice.armedState == .armed }
+        #expect(entries(after: start).suffix(2) == ["activate(default)", "engine.keepRunning"])
+    }
+
     // MARK: Route changes
 
     @Test func foldingTheGlassesWhileIdleStartsTheEngineAgain() async {

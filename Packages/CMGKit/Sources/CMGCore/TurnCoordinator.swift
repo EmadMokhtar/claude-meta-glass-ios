@@ -222,9 +222,10 @@ public final class TurnCoordinator {
         do {
             try await voice.beginTurn()
         } catch {
-            // The user stopped the turn while it waited for the session. That is not a failure.
+            // The user or a call stopped the turn while it waited for the session. That is not a failure.
+            // A permission that was denied before stays on the screen.
             guard !Task.isCancelled else {
-                return nil
+                return deniedPermission
             }
             // The session is not active, so nothing can be spoken.
             return deniedPermission ?? .audio(String(describing: error))
