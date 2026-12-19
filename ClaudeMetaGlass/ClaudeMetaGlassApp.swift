@@ -29,6 +29,8 @@ final class AppComposition {
     let settings: SettingsStore
     let tokens: any TokenStore
     let gateway: any GatewayClient
+    let ownership: AudioOwnership
+    let voice: VoiceSession
     let audioCheck: AudioCheck
     let coordinator: TurnCoordinator
 
@@ -50,6 +52,8 @@ final class AppComposition {
         self.settings = settings
         self.tokens = tokens
         self.gateway = gateway
+        self.ownership = ownership
+        self.voice = voice
         audioCheck = AudioCheck(session: session, loopback: engine, cues: engine, permission: microphone, ownership: ownership)
         coordinator = TurnCoordinator(
             voice: voice,
@@ -62,5 +66,31 @@ final class AppComposition {
             clock: clock,
             locale: { settings.localeIdentifier }
         )
+        observeAudioSession()
+    }
+
+    /// Follows the events of the audio session for as long as the app runs. The Home screen does not start this,
+    /// because a trigger can start the app without that screen (ADR 0036).
+    private func observeAudioSession() {
+        Task { [audioCheck] in
+            await audioCheck.observeSession()
+        }
+        Task { [coordinator] in
+            await coordinator.observeAudioSession()
+        }
+    }
+
+    /// Starts armed mode when the setting is on, or starts it again after it lost the audio.
+    /// Call it when the app comes to the screen: iOS lets an app start to record only then (ADR 0035).
+    func followArmedSetting() async {
+        guard settings.isArmedModeOn else {
+            return
+        }
+        // One or the other: `setArmed` has its own attempts, so a refused start is not tried twice in a row.
+        if voice.armedState == .off {
+            await voice.setArmed(true)
+        } else {
+            await voice.rearmIfNeeded()
+        }
     }
 }

@@ -54,6 +54,8 @@ public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeepi
     /// Who holds the tap on input bus 0 of `graph`. The recording and the recogniser must never both tap it.
     /// Internal, so tests can set the holder without audio hardware.
     var inputBusTap = InputBusTap()
+    /// Called after iOS stopped the engine because the route or its format changed. `VoiceSession` then starts it
+    /// again in armed mode (ADR 0035). It is not called after `stop()`.
     public var onEngineStopped: (@MainActor () -> Void)?
 
     public init() {
@@ -127,6 +129,8 @@ public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeepi
         }
     }
 
+    /// Starts the engine when it does not run, and leaves it running. The graph has the microphone input, so iOS
+    /// counts it as recording and keeps the app awake in the background. Nobody reads the input without a tap (ADR 0035).
     public func keepRunning() throws {
         _ = try runningGraph()
     }
@@ -221,9 +225,13 @@ public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeepi
             forName: .AVAudioEngineConfigurationChange,
             object: engine,
             queue: nil
-        ) { @Sendable _ in
+        ) { @Sendable [weak self] _ in
             cuePlayer.stop()
             recordingPlayer.stop()
+            // iOS calls this on its own thread. An engine that runs again by then needs nothing more.
+            Task { @MainActor in
+                self?.onEngineStopped?()
+            }
         }
 
         engine.prepare()

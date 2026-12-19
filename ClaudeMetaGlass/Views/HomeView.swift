@@ -8,9 +8,11 @@ import UIKit
 /// Milestone 2 adds the audio route line and the audio test.
 /// Milestone 3 adds the gateway line, the talk button, the live transcript, the answer
 /// and the time values of the last answer. The audio check stays below them.
+/// Milestone 4 adds the line of armed mode.
 struct HomeView: View {
     let composition: AppComposition
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var gatewayStatus = GatewayStatus.checking
     /// Counts the reasons to check the gateway again. `.task(id:)` runs the check when it changes.
     @State private var gatewayCheckCount = 0
@@ -29,28 +31,35 @@ struct HomeView: View {
             VStack(spacing: 20) {
                 header
                 gatewayLine
+                armedLine
                 TalkSection(coordinator: coordinator, audio: audio)
                 audioCheck
             }
             .padding()
         }
-        // Three tasks, because each of the first two waits for events until the screen goes away.
-        .task {
-            await audio.observeSession()
-        }
-        .task {
-            await coordinator.observeAudioSession()
-        }
         .task(id: gatewayCheckCount) {
             await checkGateway()
         }
-        // A screen lock during a turn would break it: the app has no background audio in Milestone 3.
-        // So the screen stays on while a turn runs, and may lock again in idle (ADR 0031).
+        // The screen stays on while a turn runs, so the text of the answer can be read, and may lock again in idle (ADR 0031).
         .onChange(of: coordinator.isBusy, initial: true) { _, isBusy in
             UIApplication.shared.isIdleTimerDisabled = isBusy
         }
+        // Armed mode can start only while the app is on the screen (ADR 0035).
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            guard phase == .active else {
+                return
+            }
+            Task { await composition.followArmedSetting() }
+        }
+        // The audio check has given the audio back, so armed mode can have it.
+        .onChange(of: composition.ownership.owner) { _, owner in
+            guard owner == nil, composition.voice.armedState == .stopped(.audioInUse) else {
+                return
+            }
+            Task { await composition.followArmedSetting() }
+        }
         .sheet(isPresented: $showsSettings, onDismiss: { gatewayCheckCount += 1 }) {
-            SettingsView(settings: composition.settings, tokens: composition.tokens)
+            SettingsView(settings: composition.settings, tokens: composition.tokens, voice: composition.voice)
         }
     }
 
@@ -88,13 +97,37 @@ struct HomeView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var armedLine: some View {
+        let voice = composition.voice
+        return Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(voice.armedState.label(since: voice.armedSince))
+                    .font(.headline)
+                if let advice = voice.armedState.advice {
+                    Text(advice)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } icon: {
+            Image(systemName: voice.armedState.icon)
+                .foregroundStyle(voice.armedState.color)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private var audioCheck: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Audio check")
                 .font(.title3.bold())
+            if composition.ownership.owner == .voice {
+                Text(coordinator.isBusy ? "A voice turn uses the microphone." : "Turn off armed mode in Settings to use the audio check.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             AudioCheckSection(audio: audio)
-                // The audio check and a voice turn cannot share the microphone (ADR 0028).
-                .disabled(coordinator.isBusy)
+                // The audio check and voice cannot share the audio (ADR 0033).
+                .disabled(composition.ownership.owner == .voice)
         }
     }
 
@@ -147,6 +180,47 @@ private enum GatewayStatus {
         case .reachable: .green
         case .notReachable: .red
         case .notSetUp: .orange
+        }
+    }
+}
+
+private extension ArmedState {
+    func label(since start: Date?) -> String {
+        switch self {
+        case .off: "Armed mode: off"
+        case .starting: "Armed mode: starting…"
+        case .armed: "Armed since \(start?.formatted(date: .omitted, time: .shortened) ?? "now")"
+        case .paused: "Armed mode: paused by a call or another app"
+        case .stopped: "Armed mode stopped"
+        }
+    }
+
+    /// What the user can do, or nil.
+    var advice: String? {
+        switch self {
+        case .off, .starting, .armed: nil
+        case .paused: "It comes back by itself."
+        case .stopped(.microphoneDenied): "The microphone is not allowed. Allow it in the Settings app."
+        case .stopped(.audioInUse): "The audio check uses the audio. Turn it off."
+        case let .stopped(.refused(error)): "Leave the app and open it again to restart it. iOS said: \(error)"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .off: "mic.slash"
+        case .starting: "ellipsis.circle"
+        case .armed: "mic.circle.fill"
+        case .paused: "pause.circle.fill"
+        case .stopped: "exclamationmark.triangle.fill"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .off, .starting: .secondary
+        case .armed: .green
+        case .paused, .stopped: .orange
         }
     }
 }

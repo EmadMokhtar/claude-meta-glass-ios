@@ -14,12 +14,13 @@ public protocol TokenStore: Sendable {
     func delete() throws
 }
 
-/// The plain settings of the app: where the gateway is, and the language of speech.
+/// The plain settings of the app: where the gateway is, the language of speech, and the switch for armed mode.
 /// It keeps them in `UserDefaults`. It never keeps the token, because that is a secret (see `TokenStore`).
 public final class SettingsStore: @unchecked Sendable {
     private enum Key {
         static let gatewayAddress = "cmg.gatewayAddress"
         static let localeIdentifier = "cmg.localeIdentifier"
+        static let armedMode = "cmg.armedMode"
     }
 
     // UserDefaults is thread-safe, but this SDK does not mark it Sendable. `Locale` is Sendable.
@@ -57,6 +58,13 @@ public final class SettingsStore: @unchecked Sendable {
     public var localeIdentifier: String {
         get { defaults.string(forKey: Key.localeIdentifier) ?? Self.languageIdentifier(of: deviceLocale) }
         set { defaults.set(newValue, forKey: Key.localeIdentifier) }
+    }
+
+    /// True when the user turned armed mode on (ADR 0035). It is off until then, because it costs battery
+    /// and music quality. The app arms again when it opens and this is true.
+    public var isArmedModeOn: Bool {
+        get { defaults.bool(forKey: Key.armedMode) }
+        set { defaults.set(newValue, forKey: Key.armedMode) }
     }
 
     /// The language used when the device locale has no language.
