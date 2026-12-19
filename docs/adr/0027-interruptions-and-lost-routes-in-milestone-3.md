@@ -1,7 +1,7 @@
 # 0027. Interruptions and lost routes stop the turn in Milestone 3
 
 - Date: 2026-12-04
-- Status: Accepted
+- Status: Superseded by [0036](0036-interruptions-and-lost-routes-in-milestone-4.md)
 
 ## Context
 

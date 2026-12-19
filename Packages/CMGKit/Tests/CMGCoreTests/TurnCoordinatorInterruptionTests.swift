@@ -153,7 +153,7 @@ struct TurnCoordinatorInterruptionTests {
         gate.open()
 
         await waitUntil { coordinator.state == .idle }
-        // A phone call has the audio, so the sentence of the denied permission is not spoken (ADR 0027).
+        // A phone call has the audio, so the sentence of the denied permission is not spoken (ADR 0036).
         #expect(log.entries == ["permission", "activate(default)", "speaker.stop", "engine.stop"])
         #expect(speaker.sentences.isEmpty)
         // The permission was denied before the interruption, so its failure stays on the screen.

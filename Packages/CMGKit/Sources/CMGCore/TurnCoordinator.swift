@@ -60,6 +60,12 @@ public final class TurnCoordinator {
         state != .idle
     }
 
+    /// True when a trigger works without opening the app first: armed mode has the audio, or a turn runs already
+    /// and the trigger only stops or interrupts it. Otherwise iOS refuses to record from the background.
+    public var canStartInBackground: Bool {
+        isBusy || voice.canStartInBackground
+    }
+
     @ObservationIgnored private let voice: VoiceSession
     @ObservationIgnored private let cues: any CuePlaying
     @ObservationIgnored private let microphone: any MicrophonePermission
@@ -168,7 +174,8 @@ public final class TurnCoordinator {
     ///
     /// An interruption (a phone call, or another app took the audio) or a lost route (the device in
     /// use went away, for example the glasses were folded) stops a running turn at once: "a phone call
-    /// always wins". Every other event changes nothing.
+    /// always wins". Every other event changes nothing for a turn. A stopped turn never resumes. `VoiceSession` gets
+    /// every event after that, because armed mode comes back after an interruption (ADR 0036).
     public func observeAudioSession() async {
         // Subscribe before anything else, so no event is lost.
         let events = voice.events
@@ -215,6 +222,10 @@ public final class TurnCoordinator {
         do {
             try await voice.beginTurn()
         } catch {
+            // The user stopped the turn while it waited for the session. That is not a failure.
+            guard !Task.isCancelled else {
+                return nil
+            }
             // The session is not active, so nothing can be spoken.
             return deniedPermission ?? .audio(String(describing: error))
         }
@@ -417,7 +428,7 @@ public final class TurnCoordinator {
 
     /// Speaks one sentence and returns when it has been spoken.
     /// Does nothing when the turn was stopped: after a press of the button, an interruption or a lost route,
-    /// nothing more is spoken (ADR 0027). The stop can come while iOS starts the session, before this call.
+    /// nothing more is spoken (ADR 0036). The stop can come while iOS starts the session, before this call.
     private func speak(_ sentence: String) async {
         guard !Task.isCancelled else {
             return
@@ -437,6 +448,10 @@ public final class TurnCoordinator {
     }
 
     private func handle(_ event: AudioSessionEvent) {
+        // The turn stops first. Then armed mode sees a turn that ends.
+        defer {
+            voice.handle(event)
+        }
         switch event {
         case .interruptionBegan:
             stopTurn(because: .interrupted)
