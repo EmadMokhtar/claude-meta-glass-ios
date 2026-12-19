@@ -32,7 +32,7 @@ struct TurnCoordinatorListeningTests {
         speaker = FakeSpeaker(log: log)
         gateway = FakeGateway(log: log)
         coordinator = TurnCoordinator(
-            voice: makeVoiceSession(log: log, session: session),
+            voice: makeVoiceSession(log: log, session: session, clock: clock),
             cues: cues,
             microphone: microphone,
             speech: speech,
@@ -442,11 +442,29 @@ struct TurnCoordinatorListeningTests {
         session.activationError = error
 
         coordinator.trigger()
+        for _ in 0..<9 {
+            await waitUntil { clock.sleeperCount == 1 }
+            clock.advance(by: .milliseconds(500))
+            await waitUntil { clock.sleeperCount == 0 }
+        }
 
         await waitUntil { coordinator.state == .idle }
         // Nothing can be spoken without an active session.
-        #expect(log.entries == ["permission", "speech-permission", "activate(default)"])
+        #expect(log.entries == ["permission", "speech-permission"] + Array(repeating: "activate(default)", count: 10))
         #expect(coordinator.failure == .audio(String(describing: error)))
+    }
+
+    @Test func aPressWhileTheTurnWaitsForTheSessionEndsItWithNoFailure() async {
+        session.activationError = FakeAudioError(message: "session refused")
+        coordinator.trigger()
+        await waitUntil { clock.sleeperCount == 1 }
+
+        coordinator.trigger()
+
+        await waitUntil { coordinator.state == .idle }
+        #expect(coordinator.failure == nil)
+        #expect(clock.sleeperCount == 0)
+        #expect(log.entries.filter { $0 == "activate(default)" }.count == 1)
     }
 
     // MARK: Audio session

@@ -46,7 +46,7 @@ struct TurnCoordinatorInterruptionTests {
         speaker = FakeSpeaker(log: log)
         gateway = FakeGateway(log: log)
         coordinator = TurnCoordinator(
-            voice: makeVoiceSession(log: log, session: session),
+            voice: makeVoiceSession(log: log, session: session, clock: clock),
             cues: cues,
             microphone: microphone,
             speech: speech,

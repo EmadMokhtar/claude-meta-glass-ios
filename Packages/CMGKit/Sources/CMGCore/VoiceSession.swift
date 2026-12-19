@@ -226,7 +226,7 @@ public final class VoiceSession {
             return
         }
         do {
-            try await takeSession(attempts: Self.attempts, startsEngine: true)
+            try await takeSession(startsEngine: true)
             setState(.armed)
         } catch {
             // Whoever cancelled it has set the state.
@@ -298,12 +298,12 @@ public final class VoiceSession {
 
     /// Makes the session ready for the turn. Throws when iOS refuses, or when the task is cancelled while it waits.
     ///
-    /// On demand there is one attempt. With armed mode on, the session is there already. When a call or Siri still
-    /// has it, the turn tries for about 5 seconds: Siri starts the App Intent just before it gives the audio back.
+    /// With armed mode on, the session is there already. When a call or Siri still has it, the turn tries for about
+    /// 5 seconds, also on demand: Siri starts the App Intent just before it gives the audio back (ADR 0039).
     func beginTurn() async throws {
         let change = inOrder { () -> Result<Void, any Error> in
             do {
-                try await self.takeSession(attempts: self.isOn ? Self.attempts : 1, startsEngine: false)
+                try await self.takeSession(startsEngine: false)
                 if self.isOn {
                     self.setState(.armed)
                 }
@@ -367,8 +367,8 @@ public final class VoiceSession {
     // MARK: The session
 
     /// Activates the session when it is not active, and starts the engine when asked to.
-    /// Throws the last error after `attempts` attempts, or `CancellationError` when the task is cancelled while it waits.
-    private func takeSession(attempts: Int, startsEngine: Bool) async throws {
+    /// Throws the last error after the last attempt, or `CancellationError` when the task is cancelled while it waits.
+    private func takeSession(startsEngine: Bool) async throws {
         var attempt = 1
         while true {
             do {
@@ -388,7 +388,7 @@ public final class VoiceSession {
                 }
                 return
             } catch {
-                guard attempt < attempts, !Task.isCancelled else {
+                guard attempt < Self.attempts, !Task.isCancelled else {
                     throw error
                 }
             }

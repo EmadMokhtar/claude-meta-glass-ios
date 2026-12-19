@@ -10,11 +10,21 @@ struct VoiceSessionTests {
     private let log = CallLog()
     private let session: FakeAudioSession
     private let ownership = AudioOwnership()
+    private let clock = TestClock()
     private let voice: VoiceSession
 
     init() {
         session = FakeAudioSession(log: log, routeAfterActivation: .none)
-        voice = makeVoiceSession(log: log, session: session, ownership: ownership)
+        voice = makeVoiceSession(log: log, session: session, ownership: ownership, clock: clock)
+    }
+
+    /// Lets `count` waits between two attempts pass.
+    private func passRetryWaits(_ count: Int) async {
+        for _ in 0..<count {
+            await waitUntil { clock.sleeperCount == 1 }
+            clock.advance(by: .milliseconds(500))
+            await waitUntil { clock.sleeperCount == 0 }
+        }
     }
 
     @Test func onDemandActivatesForTheTurnAndReleasesAfterIt() async throws {
@@ -40,15 +50,34 @@ struct VoiceSessionTests {
         #expect(ownership.owner == nil)
     }
 
-    @Test func aRefusedActivationThrowsAndReleasesTheAudio() async {
+    /// Siri starts the App Intent just before it gives the audio back (ADR 0039).
+    @Test func aRefusedActivationIsTriedAgain() async throws {
         session.activationError = FakeAudioError(message: "no")
         #expect(voice.claimForTurn())
+        let beginning = Task { try await voice.beginTurn() }
+        await passRetryWaits(1)
+        await waitUntil { clock.sleeperCount == 1 }
+
+        session.activationError = nil
+        clock.advance(by: .milliseconds(500))
+
+        try await beginning.value
+        #expect(log.entries == ["activate(default)", "activate(default)", "activate(default)"])
+        #expect(ownership.owner == .voice)
+    }
+
+    @Test func anActivationThatStaysRefusedThrowsAfterTenAttemptsAndReleasesTheAudio() async {
+        session.activationError = FakeAudioError(message: "no")
+        #expect(voice.claimForTurn())
+        let beginning = Task { try await voice.beginTurn() }
+
+        await passRetryWaits(9)
 
         await #expect(throws: FakeAudioError(message: "no")) {
-            try await voice.beginTurn()
+            try await beginning.value
         }
-
-        #expect(log.entries == ["activate(default)"])
+        #expect(log.entries == Array(repeating: "activate(default)", count: 10))
+        #expect(clock.sleeperCount == 0)
         #expect(ownership.owner == nil)
     }
 
