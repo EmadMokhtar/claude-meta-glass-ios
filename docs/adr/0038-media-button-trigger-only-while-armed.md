@@ -33,7 +33,8 @@ We will add `RemoteCommandTrigger` to `CMGTriggers`, as the smallest test that c
   is the trigger for a locked phone, as risk R1 in the plan expects. The trigger can then go away, but "Now Playing" must stay for
   armed mode.
 - With armed mode on, the lock screen and the Control Center show "Claude Meta Glass" as playing. Their play button is a trigger too.
-- With armed mode on, a tap on the glasses does not control music. Music of another app would take the audio from armed mode anyway.
+- With armed mode on, a tap on the glasses does not start music. Music that the user starts in another app pauses armed mode,
+  and that app becomes "Now Playing" and gets the taps.
 - We did not choose these alternatives:
   - The trigger also on demand. Between turns the app has no audio, so iOS would send the button to the music app. During a
     turn, the app would take the button from music for a trigger that a button on the screen does better.

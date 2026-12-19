@@ -34,8 +34,12 @@ We will add armed mode to `VoiceSession` ([ADR 0034](0034-voice-session-owns-the
 ## Consequences
 
 - A trigger can start a turn while the phone is locked, because nothing new starts to record: the engine runs already.
-- It has a cost, which the Settings screen names. iOS shows the orange microphone dot the whole time, music plays at call quality
-  (HFP), and the battery of the phone and of the glasses drains faster. So it is not the default.
+- It has a cost, which the Settings screen names. iOS shows the orange microphone dot the whole time, and the battery of the phone
+  and of the glasses drains faster. So it is not the default.
+- Music and armed mode exclude each other. Our session does not mix with other audio, so music pauses when armed mode starts.
+  Music that the user starts later interrupts the session, and armed mode pauses until it ends. The plan expects music at call
+  quality instead. That needs a session that mixes (`mixWithOthers`), and iOS does not let such a session start to record from the background
+  after a call. **VERIFY** what happens with music on the phone.
 - **VERIFY:** the app stays awake for a long time. A developer reports that iOS 26.5 ended an app after about 50 seconds of
   recording in the background. If this happens here, the first thing to try is a tap that drops its buffers, so that iOS
   sees a real recording. Only `keepRunning()` in `AudioEngineController` changes then.
@@ -47,4 +51,5 @@ We will add armed mode to `VoiceSession` ([ADR 0034](0034-voice-session-owns-the
     activation still fails on the Lock Screen. Look at it again if armed mode does not hold.
   - Play silence in a loop and open the microphone only for a turn. iOS refuses a new recording from the background.
   - Armed mode as the default. Every user would pay the cost, also those who only use the button.
+  - A session that mixes with music. See above.
   - Keep trying for ever. Each attempt could take the audio from another app, and the user would not learn that it fails.
