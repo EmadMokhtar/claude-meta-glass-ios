@@ -88,6 +88,16 @@ struct SettingsStoreTests {
         }
     }
 
+    @Test func armedModeIsOffUntilTheUserTurnsItOn() {
+        withDefaults { defaults in
+            #expect(!SettingsStore(defaults: defaults).isArmedModeOn)
+
+            SettingsStore(defaults: defaults).isArmedModeOn = true
+
+            #expect(SettingsStore(defaults: defaults).isArmedModeOn)
+        }
+    }
+
     @Test func aNewStoreOnTheSameDefaultsSeesTheSavedValues() {
         withDefaults { defaults in
             let first = SettingsStore(defaults: defaults)

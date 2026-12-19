@@ -42,6 +42,9 @@ public protocol Speaker: AnyObject {
 
     /// Stops the current sentence and drops the queue. A wait that runs now returns.
     func stopNow()
+
+    /// Builds the voice again after iOS has restarted its audio services. Stops first, as `stopNow()` does.
+    func rebuild()
 }
 
 /// Sends a question to the gateway and streams the answer.

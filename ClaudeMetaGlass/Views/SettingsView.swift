@@ -3,18 +3,21 @@ import CMGGateway
 import CMGSpeech
 import SwiftUI
 
-/// The Settings screen: gateway address, gateway token and language.
+/// The Settings screen: gateway address, gateway token, language and armed mode.
 /// See "Screens" in docs/PLAN.md. The Home screen shows it as a sheet.
 ///
-/// The address and the language go to `SettingsStore` as soon as they change.
+/// The address, the language and the switch for armed mode go to `SettingsStore` as soon as they change.
 /// The token goes to the Keychain when the user saves it. The screen never shows the saved token.
 struct SettingsView: View {
     let settings: SettingsStore
     let tokens: any TokenStore
+    /// Follows the switch for armed mode at once.
+    let voice: VoiceSession
 
     @Environment(\.dismiss) private var dismiss
     @State private var address: String
     @State private var language: String
+    @State private var isArmedModeOn: Bool
     /// What the user typed in the token field. It is empty after a save.
     @State private var newToken = ""
     @State private var hasToken = false
@@ -24,9 +27,11 @@ struct SettingsView: View {
     @State private var languageOptions: [String]
     private let supportedLanguages: [String]
 
-    init(settings: SettingsStore, tokens: any TokenStore) {
+    init(settings: SettingsStore, tokens: any TokenStore, voice: VoiceSession) {
         self.settings = settings
         self.tokens = tokens
+        self.voice = voice
+        _isArmedModeOn = State(initialValue: settings.isArmedModeOn)
         _address = State(initialValue: settings.gatewayAddress)
         let saved = settings.localeIdentifier
         _language = State(initialValue: saved)
@@ -43,6 +48,7 @@ struct SettingsView: View {
                 addressSection
                 tokenSection
                 languageSection
+                armedSection
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -60,6 +66,10 @@ struct SettingsView: View {
         }
         .onChange(of: language) { _, newLanguage in
             settings.localeIdentifier = newLanguage
+        }
+        .onChange(of: isArmedModeOn) { _, isOn in
+            settings.isArmedModeOn = isOn
+            Task { await voice.setArmed(isOn) }
         }
         // A swipe down must not throw away a token that the user typed and did not save.
         .interactiveDismissDisabled(hasTypedToken)
@@ -118,6 +128,20 @@ struct SettingsView: View {
             } else {
                 Text("Speech recognition does not support this language. Choose another one.")
             }
+        }
+    }
+
+    private var armedSection: some View {
+        Section {
+            Toggle("Armed mode", isOn: $isArmedModeOn)
+        } header: {
+            Text("Locked phone")
+        } footer: {
+            Text("""
+            Keeps the microphone ready while the phone is locked, so a trigger can start a question. \
+            iOS shows the orange microphone dot, and the battery drains faster. Music of other apps pauses, and \
+            music that you start pauses armed mode.
+            """)
         }
     }
 

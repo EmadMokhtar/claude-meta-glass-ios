@@ -6,8 +6,8 @@ import Testing
 /// The events stream must observe from the moment it is made. An event posted between
 /// reading `events` and the first `next()` must still arrive.
 /// The time limit turns a lost event (a wait that never ends) into a failure.
-/// Serialized: both tests post to the same shared audio session, so in parallel
-/// one test's stream would receive the other test's event.
+/// Serialized: the tests post to the same shared audio session, so in parallel
+/// one test's stream would receive the event of another test.
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct AudioSessionManagerEventTests {
     @Test func routeChangeRightAfterSubscribingArrives() async {
@@ -38,5 +38,17 @@ struct AudioSessionManagerEventTests {
 
         var iterator = events.makeAsyncIterator()
         #expect(await iterator.next() == .interruptionBegan)
+    }
+
+    @Test func resetOfTheMediaServicesRightAfterSubscribingArrives() async {
+        let events = AudioSessionManager().events
+
+        NotificationCenter.default.post(
+            name: AVAudioSession.mediaServicesWereResetNotification,
+            object: AVAudioSession.sharedInstance()
+        )
+
+        var iterator = events.makeAsyncIterator()
+        #expect(await iterator.next() == .mediaServicesReset)
     }
 }

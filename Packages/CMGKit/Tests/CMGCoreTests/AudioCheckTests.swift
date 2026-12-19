@@ -17,6 +17,7 @@ struct AudioCheckTests {
     private let loopback: FakeLoopback
     private let cues: FakeCues
     private let permission: FakeMicrophonePermission
+    private let ownership = AudioOwnership()
     private let check: AudioCheck
 
     init() {
@@ -29,6 +30,7 @@ struct AudioCheckTests {
             loopback: loopback,
             cues: cues,
             permission: permission,
+            ownership: ownership,
             recordDuration: .seconds(5)
         )
     }
@@ -361,5 +363,80 @@ struct AudioCheckTests {
 
         #expect(check.mode == .voiceChat)
         #expect(log.entries.isEmpty)
+    }
+
+    // MARK: Who uses the audio
+
+    @Test func nothingStartsWhileVoiceOwnsTheAudio() async {
+        ownership.claim(.voice)
+
+        await check.runLoopbackTest()
+        await check.setSessionActive(true)
+
+        #expect(check.phase == .idle)
+        #expect(!check.isSessionActive)
+        #expect(log.entries.isEmpty)
+        #expect(ownership.owner == .voice)
+    }
+
+    @Test func theTestOwnsTheAudioUntilItsCleanupHasEnded() async {
+        var ownerDuringRecording: AudioOwnership.Owner?
+        loopback.onRecord = { ownerDuringRecording = ownership.owner }
+
+        await check.runLoopbackTest()
+
+        #expect(ownerDuringRecording == .audioCheck)
+        #expect(ownership.owner == nil)
+    }
+
+    @Test func aHeldSessionOwnsTheAudioUntilTheSwitchIsOff() async {
+        await check.setSessionActive(true)
+        #expect(ownership.owner == .audioCheck)
+        // A test on a held session does not give the audio away.
+        await check.runLoopbackTest()
+        #expect(ownership.owner == .audioCheck)
+
+        await check.setSessionActive(false)
+
+        #expect(ownership.owner == nil)
+    }
+
+    @Test func anInterruptionOfAHeldSessionFreesTheAudio() async {
+        let observer = Task { await check.observeSession() }
+        defer { observer.cancel() }
+        await check.setSessionActive(true)
+
+        session.send(.interruptionBegan)
+
+        await waitUntil { !check.isSessionActive }
+        #expect(ownership.owner == nil)
+    }
+
+    @Test func aResetOfTheMediaServicesFreesTheAudioOfAHeldSession() async {
+        let observer = Task { await check.observeSession() }
+        defer { observer.cancel() }
+        await check.setSessionActive(true)
+
+        session.send(.mediaServicesReset)
+
+        await waitUntil { !check.isSessionActive }
+        #expect(ownership.owner == nil)
+    }
+
+    @Test func aFailedHoldFreesTheAudio() async {
+        session.activationError = FakeAudioError(message: "no")
+
+        await check.setSessionActive(true)
+
+        #expect(ownership.owner == nil)
+    }
+
+    @Test func aSessionThatIOSDoesNotReleaseKeepsTheAudio() async {
+        session.deactivationError = FakeAudioError(message: "busy")
+
+        await check.runLoopbackTest()
+
+        #expect(check.isSessionActive)
+        #expect(ownership.owner == .audioCheck)
     }
 }

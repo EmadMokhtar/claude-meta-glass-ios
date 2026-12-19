@@ -1,7 +1,9 @@
+import AppIntents
 import CMGAudio
 import CMGCore
 import CMGGateway
 import CMGSpeech
+import CMGTriggers
 import SwiftUI
 
 /// Entry point of the app. It creates the real parts and hands them to the views.
@@ -10,7 +12,14 @@ import SwiftUI
 /// and the URL callback in `.onOpenURL`.
 @main
 struct ClaudeMetaGlassApp: App {
-    @State private var composition = AppComposition()
+    @State private var composition: AppComposition
+
+    init() {
+        let composition = AppComposition()
+        _composition = State(initialValue: composition)
+        // iOS can start the app only to run the intent, with no screen. So the coordinator is registered here, not in a view.
+        AppDependencyManager.shared.add(dependency: composition.coordinator)
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -29,8 +38,12 @@ final class AppComposition {
     let settings: SettingsStore
     let tokens: any TokenStore
     let gateway: any GatewayClient
+    let ownership: AudioOwnership
+    let voice: VoiceSession
     let audioCheck: AudioCheck
     let coordinator: TurnCoordinator
+    /// A tap on the glasses, as a media button. It works only while armed mode is on (ADR 0041).
+    private let mediaButton = RemoteCommandTrigger()
 
     init() {
         let settings = SettingsStore(defaults: .standard)
@@ -41,21 +54,72 @@ final class AppComposition {
         // The client asks for the address and the token on every request, so a change in Settings applies at once (ADR 0019).
         let gateway = HTTPGatewayClient(configuration: { gatewayConfiguration(settings: settings, tokens: tokens) })
         let microphone = SystemMicrophonePermission()
+        // The audio check and voice cannot use the audio together, whatever starts them (ADR 0033).
+        let ownership = AudioOwnership()
+
+        let clock = SystemTurnClock()
+        let voice = VoiceSession(session: session, engine: engine, microphone: microphone, ownership: ownership, clock: clock)
 
         self.settings = settings
         self.tokens = tokens
         self.gateway = gateway
-        audioCheck = AudioCheck(session: session, loopback: engine, cues: engine, permission: microphone)
+        self.ownership = ownership
+        self.voice = voice
+        audioCheck = AudioCheck(session: session, loopback: engine, cues: engine, permission: microphone, ownership: ownership)
         coordinator = TurnCoordinator(
-            session: session,
+            voice: voice,
             cues: engine,
             microphone: microphone,
             speech: SpeechRecognitionPermission(),
             transcriber: SystemTranscriber(engine: engine),
             speaker: SystemSpeaker(locale: { settings.localeIdentifier }),
             gateway: gateway,
-            clock: SystemTurnClock(),
+            clock: clock,
             locale: { settings.localeIdentifier }
         )
+        observeAudioSession()
+        followMediaButton()
+    }
+
+    /// Follows the events of the audio session for as long as the app runs. The Home screen does not start this,
+    /// because a trigger can start the app without that screen (ADR 0040).
+    private func observeAudioSession() {
+        Task { [audioCheck] in
+            await audioCheck.observeSession()
+        }
+        Task { [coordinator] in
+            await coordinator.observeAudioSession()
+        }
+    }
+
+    /// Sends every press of a media button to the coordinator, for as long as the app runs.
+    private func followMediaButton() {
+        voice.onArmedSwitch = { [mediaButton] isOn in
+            if isOn {
+                mediaButton.start()
+            } else {
+                mediaButton.stop()
+            }
+        }
+        Task { [mediaButton, coordinator] in
+            for await kind in mediaButton.events {
+                coordinator.trigger(from: kind)
+            }
+        }
+    }
+
+    /// Starts armed mode when the setting is on, or starts it again after it lost the audio. Music that paused it
+    /// goes on (ADR 0040).
+    /// Call it when the app comes to the screen: iOS lets an app start to record only then (ADR 0035).
+    func followArmedSetting() async {
+        guard settings.isArmedModeOn else {
+            return
+        }
+        // One or the other: `setArmed` has its own attempts, so a refused start is not tried twice in a row.
+        if voice.armedState == .off {
+            await voice.setArmed(true)
+        } else {
+            await voice.rearmIfNeeded()
+        }
     }
 }

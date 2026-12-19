@@ -34,9 +34,18 @@ The mapping from the plan's working name "Lookout" to the names in the code is i
 | [0024](0024-shared-engine-no-speech-symbol-sentences-speaker-bookkeeping.md) | The transcriber uses the shared audio engine, hearing no speech is not an error, sentences of only symbols are skipped, and the speaker bookkeeping is tested | Accepted |
 | [0025](0025-local-network-key-in-milestone-3.md) | Add the local network key in Milestone 3 | Accepted |
 | [0026](0026-gateway-stream-failure-rules.md) | Rules for how the gateway stream fails | Accepted |
-| [0027](0027-interruptions-and-lost-routes-in-milestone-3.md) | Interruptions and lost routes stop the turn in Milestone 3 | Accepted |
+| [0027](0027-interruptions-and-lost-routes-in-milestone-3.md) | Interruptions and lost routes stop the turn in Milestone 3 | Superseded by [0036](0036-interruptions-and-lost-routes-in-milestone-4.md) |
 | [0028](0028-input-bus-ownership.md) | One owner at a time for the microphone input of the audio engine | Accepted |
 | [0029](0029-default-speech-language.md) | The default speech language is the device language with its region | Accepted |
 | [0030](0030-times-on-screen.md) | The times on the Home screen | Accepted |
 | [0031](0031-keep-the-screen-awake-during-a-turn.md) | Keep the screen awake during a turn | Accepted |
 | [0032](0032-trigger-and-error-sentence-while-thinking.md) | The trigger does nothing while thinking, but it stops an error sentence | Accepted |
+| [0033](0033-audio-ownership-guard.md) | One owner of the audio, also for triggers that skip the button | Accepted |
+| [0034](0034-voice-session-owns-the-session-lifetime.md) | VoiceSession owns the lifetime of the audio session for voice | Accepted |
+| [0035](0035-armed-mode-keeps-the-engine-running.md) | Armed mode keeps the audio engine running between turns | Accepted |
+| [0036](0036-interruptions-and-lost-routes-in-milestone-4.md) | Interruptions and lost routes: the turn stops, and armed mode comes back | Superseded by [0040](0040-interruptions-resets-and-other-audio.md) |
+| [0037](0037-app-intent-background-or-foreground.md) | The App Intent works in the background when it can, and opens the app when it must | Accepted |
+| [0038](0038-media-button-trigger-only-while-armed.md) | The media button is a trigger only while armed mode is on | Superseded by [0041](0041-only-a-sure-press-of-a-media-button-counts.md) |
+| [0039](0039-every-turn-waits-for-the-audio.md) | Every turn waits up to 5 seconds for the audio, also on demand | Accepted |
+| [0040](0040-interruptions-resets-and-other-audio.md) | Interruptions, resets and music: when the turn stops and when armed mode comes back | Accepted |
+| [0041](0041-only-a-sure-press-of-a-media-button-counts.md) | Only a media command that is always a press starts a question | Accepted |

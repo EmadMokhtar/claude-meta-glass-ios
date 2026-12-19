@@ -23,8 +23,8 @@ public struct ListeningLimits: Sendable {
 /// The state machine of a conversation turn. See "Turn state machine" in docs/PLAN.md.
 ///
 /// One turn runs at a time, in one task that the coordinator owns. Cancelling that task
-/// stops everything the turn does. The turn activates the audio session when it starts and
-/// deactivates it when it ends (the plan's "on demand" mode).
+/// stops everything the turn does. `VoiceSession` makes the audio session ready when the turn starts and
+/// releases it when the turn ends.
 ///
 /// A turn can hold several questions. After an answer, and after barge-in (the user interrupts the
 /// answer), the turn listens for a follow-up question (ADR 0023). The turn ends when the user says
@@ -52,13 +52,21 @@ public final class TurnCoordinator {
     public private(set) var lastAnswerTimings: TurnTimings?
     /// Why the last turn failed. Nil while a turn runs and after a turn without failure.
     public private(set) var failure: TurnFailure?
+    /// The last trigger and what came of it. Nil before the first trigger.
+    public private(set) var lastTrigger: TriggerRecord?
 
     /// True while a turn runs.
     public var isBusy: Bool {
         state != .idle
     }
 
-    @ObservationIgnored private let session: any AudioSessionManaging
+    /// True when a trigger works without opening the app first: armed mode has the audio, or a turn runs already
+    /// and the trigger only stops or interrupts it. Otherwise iOS refuses to record from the background.
+    public var canStartInBackground: Bool {
+        isBusy || voice.canStartInBackground
+    }
+
+    @ObservationIgnored private let voice: VoiceSession
     @ObservationIgnored private let cues: any CuePlaying
     @ObservationIgnored private let microphone: any MicrophonePermission
     @ObservationIgnored private let speech: any SpeechPermission
@@ -82,12 +90,13 @@ public final class TurnCoordinator {
     /// Creates the coordinator. The app creates one per launch.
     ///
     /// - Parameters:
+    ///   - voice: The audio session for voice. A turn starts only when the audio check does not use the audio (ADR 0033).
     ///   - locale: Returns the language for speech recognition and for the gateway, for example `en-US`.
     ///     The coordinator reads it once per question.
     ///   - sessionID: The conversation ID for the gateway. Every turn of this coordinator uses it (ADR 0021).
     ///   - limits: The time limits of the listening phase.
     public init(
-        session: any AudioSessionManaging,
+        voice: VoiceSession,
         cues: any CuePlaying,
         microphone: any MicrophonePermission,
         speech: any SpeechPermission,
@@ -99,7 +108,7 @@ public final class TurnCoordinator {
         sessionID: String = UUID().uuidString,
         limits: ListeningLimits = .plan
     ) {
-        self.session = session
+        self.voice = voice
         self.cues = cues
         self.microphone = microphone
         self.speech = speech
@@ -115,19 +124,35 @@ public final class TurnCoordinator {
         }
     }
 
-    /// The talk button.
+    /// The talk button, and every other trigger.
     ///
-    /// - Idle: starts a turn.
+    /// - Idle: starts a turn, unless the audio check uses the audio (ADR 0033).
     /// - Listening: cancels the turn.
     /// - Speaking: barge-in. The voice stops at once, the answer stream is cancelled,
     ///   and the turn listens for the next question.
     /// - Thinking: does nothing (ADR 0032). An error sentence after a failure while thinking plays in the
     ///   speaking state, so a press stops it.
     ///
+    /// A command that a headset can also send with no press does nothing in every state (ADR 0041).
+    ///
     /// Every press that cancels something stops the speaker first, so a sentence never plays on.
-    public func trigger() {
+    ///
+    /// Returns what came of the trigger, and keeps it in `lastTrigger`. The caller may ignore the result.
+    @discardableResult
+    public func trigger(from kind: TriggerKind = .button) -> TriggerResult {
+        // The record shows in the hardware check that an ignored command arrived.
+        let result = kind.isAlwaysAPress ? act() : .ignoredCommand
+        lastTrigger = TriggerRecord(kind: kind, result: result)
+        return result
+    }
+
+    /// Does what the trigger asks for in the current state.
+    private func act() -> TriggerResult {
         switch state {
         case .idle:
+            guard voice.claimForTurn() else {
+                return .audioInUse
+            }
             startTurn()
         case .listening:
             // A failure sentence may play while the state is listening.
@@ -142,8 +167,9 @@ public final class TurnCoordinator {
             answerTask?.cancel()
         case .thinking, .capturing:
             // The table has no row for a trigger while thinking (ADR 0032).
-            break
+            return .ignoredWhileThinking
         }
+        return .accepted
     }
 
     /// Reads the route changes and interruptions of the audio session until the calling task
@@ -151,10 +177,12 @@ public final class TurnCoordinator {
     ///
     /// An interruption (a phone call, or another app took the audio) or a lost route (the device in
     /// use went away, for example the glasses were folded) stops a running turn at once: "a phone call
-    /// always wins". Every other event changes nothing.
+    /// always wins". A restart of the media services of iOS stops it too, because every audio object of the turn is dead
+    /// then. Every other event changes nothing for a turn. A stopped turn never resumes. `VoiceSession` gets
+    /// every event after that, because armed mode comes back after an interruption (ADR 0040).
     public func observeAudioSession() async {
         // Subscribe before anything else, so no event is lost.
-        let events = session.events
+        let events = voice.events
         for await event in events {
             handle(event)
         }
@@ -192,11 +220,17 @@ public final class TurnCoordinator {
     private func runTurnSteps() async -> TurnFailure? {
         let deniedPermission = await missingPermission()
         guard !Task.isCancelled else {
+            voice.cancelTurn()
             return nil
         }
         do {
-            _ = try await session.activate(mode: .standard)
+            try await voice.beginTurn()
         } catch {
+            // The user or a call stopped the turn while it waited for the session. That is not a failure.
+            // A permission that was denied before stays on the screen.
+            guard !Task.isCancelled else {
+                return deniedPermission
+            }
             // The session is not active, so nothing can be spoken.
             return deniedPermission ?? .audio(String(describing: error))
         }
@@ -210,14 +244,7 @@ public final class TurnCoordinator {
             failure = await converse()
         }
 
-        // The engine stops before the session is released (ADR 0014).
-        cues.stop()
-        // After an interruption iOS has already deactivated the session.
-        if sessionStop != .interrupted {
-            // When iOS refuses, the session stays active. The next turn activates it again and
-            // releases it at its end, so nothing else needs to happen here.
-            try? await session.deactivate()
-        }
+        await voice.endTurn(interrupted: sessionStop == .interrupted)
         return failure
     }
 
@@ -406,7 +433,7 @@ public final class TurnCoordinator {
 
     /// Speaks one sentence and returns when it has been spoken.
     /// Does nothing when the turn was stopped: after a press of the button, an interruption or a lost route,
-    /// nothing more is spoken (ADR 0027). The stop can come while iOS starts the session, before this call.
+    /// nothing more is spoken (ADR 0040). The stop can come while iOS starts the session, before this call.
     private func speak(_ sentence: String) async {
         guard !Task.isCancelled else {
             return
@@ -419,18 +446,27 @@ public final class TurnCoordinator {
 
     /// Why the audio session stopped the running turn.
     private enum SessionStop {
-        /// A phone call or another app took the audio. iOS has already deactivated the session.
+        /// A phone call or another app took the audio, or iOS restarted its media services.
+        /// iOS has already deactivated the session.
         case interrupted
         /// The device in use went away, for example the glasses were folded. The session is still active.
         case routeLost
     }
 
     private func handle(_ event: AudioSessionEvent) {
+        // The turn stops first. Then armed mode sees a turn that ends.
+        defer {
+            voice.handle(event)
+        }
         switch event {
         case .interruptionBegan:
             stopTurn(because: .interrupted)
         case .routeChanged(_, reason: .oldDeviceUnavailable):
             stopTurn(because: .routeLost)
+        case .mediaServicesReset:
+            // The voice and the recogniser of the running turn are dead, and the session is gone, as after an interruption.
+            stopTurn(because: .interrupted)
+            speaker.rebuild()
         case .routeChanged, .interruptionEnded:
             // A new device or another route change does not stop the turn. After an interruption
             // the user starts a new turn, so its end changes nothing either.

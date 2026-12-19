@@ -40,7 +40,16 @@ public final class AudioSessionManager: AudioSessionManaging {
                     continuation.yield(event)
                 }
             }
-            let observers = NotificationObservers([routeObserver, interruptionObserver])
+            // From any sender. There is only one kind of reset, so nothing needs to be told apart.
+            let resetObserver = center.addObserver(
+                forName: AVAudioSession.mediaServicesWereResetNotification,
+                object: nil,
+                queue: nil
+            ) { _ in
+                Self.logger.error("iOS has restarted its media services. The audio is built again.")
+                continuation.yield(.mediaServicesReset)
+            }
+            let observers = NotificationObservers([routeObserver, interruptionObserver, resetObserver])
             continuation.onTermination = { _ in
                 observers.removeAll()
             }
@@ -49,6 +58,12 @@ public final class AudioSessionManager: AudioSessionManaging {
 
     public func currentRoute() async -> AudioRoute {
         AudioRoute(session.currentRoute)
+    }
+
+    public func isOtherAudioPlaying() async -> Bool {
+        // Apple recommends this property, not `isOtherAudioPlaying`: that one is also true for audio that goes on
+        // next to ours, such as the sounds of a game.
+        session.secondaryAudioShouldBeSilencedHint
     }
 
     public func activate(mode: AudioSessionMode) async throws -> AudioRoute {

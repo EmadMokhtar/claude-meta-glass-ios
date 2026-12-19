@@ -13,18 +13,20 @@ This is the iPhone app of Claude Meta Glass. It is written in Swift with SwiftUI
 
 Milestones 0 and 2 are done. Milestone 2 (audio path proof) added the audio session, the audio engine, the cue sounds, the route line and the record-and-play-back test on the Home screen; its hardware check passed on 2026-12-04, and the app uses the `.default` audio mode (ADR 0016).
 
-Milestone 3 (voice loop): the code is done. It added the turn coordinator, the sentence chunker, the gateway client with its SSE parser, the system transcriber and speaker, the Keychain token store, the talk button and the Settings screen. The owner reported its hardware check as good on 2026-12-19. The answer times are not measured yet (steps 15 to 17 of the check): see "Hardware results" in `README.md`. Next: Milestone 4 (hands-free trigger and background).
+Milestone 3 (voice loop): the code is done. It added the turn coordinator, the sentence chunker, the gateway client with its SSE parser, the system transcriber and speaker, the Keychain token store, the talk button and the Settings screen. The owner reported its hardware check as good on 2026-12-19. The answer times are not measured yet (steps 15 to 17 of the check): see "Hardware results" in `README.md`.
+
+Milestone 4 (hands-free trigger and background): the code is done. It added armed mode (`VoiceSession`, ADRs 0034, 0035, 0039 and 0040), the App Intent (ADR 0037), the media button trigger (ADR 0041) and one owner of the audio (ADR 0033). Its hardware check is open: see "Milestone 4 hardware check" in `README.md`. Next, after the check: Milestone 5 (glasses toolkit and first photo).
 
 ## Layout
 
 - `project.yml`: XcodeGen input. The `.xcodeproj` is generated, and Git ignores it. Edit `project.yml`, never the `.xcodeproj`.
-- `ClaudeMetaGlass/`: the app target. `ClaudeMetaGlassApp.swift` (it also builds the real parts), `Info.plist`, `ClaudeMetaGlass.entitlements`, `Views/` (`HomeView`, `TalkSection`, `SettingsView`, `AudioCheckSection`), and later `Intents/` (Milestone 4).
+- `ClaudeMetaGlass/`: the app target. `ClaudeMetaGlassApp.swift` (it also builds the real parts), `Info.plist`, `ClaudeMetaGlass.entitlements`, `Views/` (`HomeView`, `TalkSection`, `SettingsView`, `AudioCheckSection`), and `Intents/` (`StartListeningIntent` and its Siri phrases).
 - `Packages/CMGKit/`: a local Swift package with no user interface. It has unit tests.
-  - `CMGCore`: `TurnCoordinator` (the state machine), `SentenceChunker`, the settings (`SettingsStore`, `TokenStore`, `GatewayConfiguration`), protocols and models. It imports no Apple audio or speech framework.
+  - `CMGCore`: `TurnCoordinator` (the state machine), `VoiceSession` (the lifetime of the audio session: on demand or armed), `AudioOwnership`, `SentenceChunker`, the settings (`SettingsStore`, `TokenStore`, `GatewayConfiguration`), protocols and models. It imports no Apple audio or speech framework.
   - `CMGAudio`: audio session manager, route monitor, the audio engine (one engine for the cues, the recording and the input of speech recognition), cue sounds.
   - `CMGSpeech`: `SystemTranscriber`, `SystemSpeaker`, and the list of languages.
   - `CMGGateway`: `HTTPGatewayClient`, the SSE (server-sent events) parser, and `KeychainTokenStore`.
-  - `CMGTriggers`: one type per trigger source.
+  - `CMGTriggers`: one type per trigger source. `RemoteCommandTrigger` is the media button (a tap on the glasses).
   - `CMGGlasses`: the only module that imports Meta's toolkit.
 - `Config/`: `Debug.xcconfig` and `Release.xcconfig`. `Secrets.xcconfig` holds the team ID and bundle ID. It is local, and Git ignores it.
 - `scripts/simulator-id.sh`: finds an iPhone simulator for `make test`.
@@ -60,7 +62,7 @@ Run `make build` and `make test` before you say that a task is done. On Linux th
 - Swift 6 language mode, with strict concurrency checks.
 - Use `async`/`await` and `AsyncStream`. User interface code runs on `@MainActor`.
 - No force unwrap (`!`) outside tests.
-- Only `CMGGlasses` imports Meta's toolkit. Only `CMGAudio` and `CMGSpeech` import `AVFoundation`, `AVFAudio` or `Speech`.
+- Only `CMGGlasses` imports Meta's toolkit. Only `CMGAudio` and `CMGSpeech` import `AVFoundation`, `AVFAudio` or `Speech`. Only `CMGTriggers` imports `MediaPlayer`. Only the app target imports `AppIntents`.
 - Every external part sits behind a protocol in `CMGCore`, so tests can replace it with a fake.
 - The app keeps no conversation history. It keeps only a session ID.
 - The Claude API key never goes into this app. The app stores only the gateway token, in the Keychain.

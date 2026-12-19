@@ -1,0 +1,17 @@
+import AppIntents
+
+/// Offers the intent to Siri, Spotlight, the Shortcuts app and the Action Button, with no set-up by the user.
+/// Every phrase must contain the name of the app. That is a rule of iOS.
+struct ClaudeMetaGlassShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: StartListeningIntent(),
+            phrases: [
+                "Talk to \(.applicationName)",
+                "Ask \(.applicationName)",
+            ],
+            shortTitle: "Talk",
+            systemImageName: "eyeglasses"
+        )
+    }
+}

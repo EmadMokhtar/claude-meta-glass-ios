@@ -12,7 +12,9 @@ Milestone 0 is done: the Xcode project definition, the app target, the `CMGKit` 
 
 Milestone 2 (audio path proof) is done. The hardware check passed on 4 December 2026 with Ray-Ban Meta Wayfarer glasses (see "Hardware results"). The Home screen shows the current audio route and has a test that records 5 seconds and plays them back.
 
-Milestone 3 (voice loop): the code is done and has unit tests. You press Talk, ask a question, and the app speaks the answer in the glasses. Then it listens for a follow-up question. The Settings screen holds the gateway address, the gateway token (in the Keychain) and the language. The owner ran the hardware check and reported on 19 December 2026 that the results are good (see "Hardware results"). The answer times are not measured yet (steps 15 to 17); measure them before Milestone 4 starts. The next step is Milestone 4 (a hands-free trigger that works in the background).
+Milestone 3 (voice loop): the code is done and has unit tests. You press Talk, ask a question, and the app speaks the answer in the glasses. Then it listens for a follow-up question. The Settings screen holds the gateway address, the gateway token (in the Keychain) and the language. The owner ran the hardware check and reported on 19 December 2026 that the results are good (see "Hardware results"). The answer times are not measured yet: they are the first steps of the Milestone 4 check.
+
+Milestone 4 (hands-free trigger and background): the code is done and has unit tests. An App Intent starts a question from the Action Button, a Shortcut or Siri. A tap on the glasses may do the same. With armed mode (a switch in Settings), this works while the phone is locked. The hardware check is open: see "Milestone 4 hardware check". After the check, the next step is Milestone 5 (the glasses toolkit and the first photo).
 
 The full plan is in [`docs/PLAN.md`](docs/PLAN.md).
 Every decision, including each difference from the plan, is an ADR (architecture decision record) in [`docs/adr/`](docs/adr/README.md).
@@ -131,18 +133,20 @@ claude-meta-glass-ios/
 │   ├── Info.plist
 │   ├── ClaudeMetaGlass.entitlements
 │   ├── Assets.xcassets
+│   ├── Intents/             StartListeningIntent (trigger T2) and its Siri phrases
 │   └── Views/               HomeView, TalkSection (talk button, transcript, answer, times),
-│                            SettingsView (address, token, language), AudioCheckSection; later DebugView
+│                            SettingsView (address, token, language, armed mode), AudioCheckSection; later DebugView
 ├── Packages/CMGKit/         local Swift package, no user interface, unit-tested
 │   ├── Package.swift
 │   ├── Sources/
-│   │   ├── CMGCore/         turn coordinator (state machine), sentence chunker, settings, protocols, models
+│   │   ├── CMGCore/         turn coordinator (state machine), voice session (on demand or armed), sentence chunker,
+│   │   │                    settings, protocols, models
 │   │   ├── CMGAudio/        audio session, audio engine, route monitor, cue sounds
 │   │   ├── CMGSpeech/       transcriber, speaker, languages
 │   │   ├── CMGGateway/      gateway client, SSE parser, Keychain token store
-│   │   ├── CMGTriggers/     one type per trigger source
+│   │   ├── CMGTriggers/     one type per trigger source: the media button (a tap on the glasses)
 │   │   └── CMGGlasses/      the only module that imports Meta's toolkit
-│   └── Tests/               CMGCoreTests, CMGAudioTests, CMGGatewayTests, CMGSpeechTests
+│   └── Tests/               CMGCoreTests, CMGAudioTests, CMGGatewayTests, CMGSpeechTests, CMGTriggersTests
 ├── Config/                  Debug.xcconfig, Release.xcconfig, Secrets.example.xcconfig
 ├── scripts/                 simulator-id.sh
 ├── docs/                    PLAN.md, adr/ (decisions), decisions.md (name mapping),
@@ -240,7 +244,7 @@ Keychain items stay on the phone when you delete the app. If you delete the app 
 19. Start music in another app. Press "Talk" and ask a question.
     - Expected: after the confirm sound you hear "The gateway token is wrong. Check it in Settings." The same sentence shows in red on the screen. The state goes back to "idle". The app does not listen again.
     - Check that music returns to normal quality after the error sentence. The music pauses during the turn. If it does not play again by itself after the turn, start it again. Write down if it plays at call quality (thin and muffled).
-20. Open Settings. Enter the right token, tap "Save token", and tap "Done".
+20. Stop the music. Open Settings. Enter the right token, tap "Save token", and tap "Done".
 21. Press "Talk" and ask a question.
     - Expected: you hear the answer again. The new token worked at once, with no restart of the app.
 22. When the answer is finished, wait for the start sound. Press "Stop".
@@ -288,6 +292,85 @@ Milestone 3 is done when the steps for these points pass, and the time is writte
 
 In the iOS Simulator, the audio engine can stop the app with an audio-service timeout when the audio service of the Mac is stuck. This happened on 4 December 2026, also with the Milestone 2 build, so it is not a bug of the app. Restarting the audio service (`sudo killall coreaudiod` stops it, and macOS starts it again) or restarting the Mac should fix it.
 
+## Milestone 4 hardware check
+
+This check answers three questions that no documentation answers: does the app stay awake on a locked phone, does a tap on the glasses arrive, and does armed mode come back after a call. Before you start:
+
+- Do the same preparation as for the Milestone 3 check: the glasses, the gateway with `just run`, a signed build from Xcode, and "Gateway: reachable".
+- Stop all music.
+- Put the App Intent where you can reach it on a locked phone. On an iPhone 15 Pro or later: Settings, Action Button, Shortcut, then choose "Talk" of Claude Meta Glass. On an older iPhone, use Siri in the steps below, or make a Shortcut with the action "Talk to Claude" and start it with Back Tap (Settings, Accessibility, Touch, Back Tap). The steps say "the trigger" for what you chose.
+- Have a second phone for section E.
+
+Under the talk button, the Home screen shows "Last trigger" and where it came from. Write each result in "Hardware results".
+
+### A. Answer times
+
+1. With armed mode off, do steps 15 to 17 of the Milestone 3 check. Write down the four values of each of the three answers.
+
+### B. The trigger with armed mode off
+
+2. Unlock the phone and go to the iOS Home Screen, so the app is not on the screen. Use the trigger.
+   - Expected: the app opens, you hear the start sound, and you can ask a question. "Last trigger" names the App Intent.
+3. Ask a question that has a long answer, for example "Explain how a bicycle works in six sentences." While the voice speaks, use the trigger.
+   - Expected: the voice stops at once, and you hear the start sound.
+4. Ask a short question. When the answer is finished, say nothing until the end sound. Lock the phone with the side button. Use the trigger.
+   - Expected: iOS asks you to unlock the phone. After that the app opens and listens. This is a rule of iOS ([ADR 0037](docs/adr/0037-app-intent-background-or-foreground.md)).
+5. Press "Talk" and ask "Explain how a bicycle works in six sentences." Lock the phone with the side button while the voice speaks.
+   - Expected: the voice goes on to the end, and you hear the start sound of the follow-up question.
+
+### C. Triggers with armed mode on
+
+6. Open Settings in the app and turn on "Armed mode". Tap "Done".
+   - Expected: "Armed since" with the time, and the orange microphone dot of iOS.
+7. Lock the phone. Wait 10 minutes. Unlock it and look at the app.
+   - Expected: "Armed since" still shows the time of step 6. A later time, or "Armed mode stopped", means that iOS ended the app or took the audio. Write it down and stop here: the fix is in [ADR 0035](docs/adr/0035-armed-mode-keeps-the-engine-running.md).
+8. Lock the phone. Use the trigger, and ask a short question.
+   - Expected: no request to unlock. You hear the start sound, then the answer, with the phone locked the whole time.
+9. Lock the phone. Say "Hey Siri, talk to Claude Meta Glass". Wait for the start sound, then ask a short question.
+   - Expected: the start sound comes within about 5 seconds, after Siri has finished. Write down how long it took.
+10. Unlock the phone and open the app. Tap once on the touchpad of the glasses.
+    - If you hear the start sound and "Last trigger" says "a media button (tap on the glasses)", the tap works.
+    - If "Last trigger" names the command "play" or "pause" and says "ignored", the tap arrives, but the app does not use it yet. Glasses can send these two commands also with no tap ([ADR 0041](docs/adr/0041-only-a-sure-press-of-a-media-button-counts.md)). Write down which command it was.
+    - If "Last trigger" does not change, the tap does not arrive. This is risk R1 of the plan. The milestone can pass in all three cases.
+    - Then take the glasses off without folding them. Look at "Last trigger" after 5 seconds. Put them on again, and look once more after 5 seconds. Write down what it says each time. Expected: no start sound.
+11. If the tap worked in step 10: lock the phone and tap once. Then ask for a long answer, and tap once while the voice speaks.
+    - Expected: the first tap starts a question. The second tap stops the voice, and the app listens again.
+
+### D. In the background
+
+12. Lock the phone and wait 30 minutes. Use the trigger and ask a short question.
+    - Expected: it works as in step 8.
+13. With the phone locked, fold the glasses. Wait 10 seconds, unfold them and put them on. Use the trigger and ask a short question.
+    - Expected: the start sound and the answer play in the glasses.
+
+### E. Calls
+
+14. With the phone locked, use the trigger and ask for a long answer. Call the iPhone from the second phone while the voice speaks. Answer the call, then end it.
+    - Expected: the voice stops when the call comes in. The call works as usual. After the call, the old answer does not go on.
+15. Do not touch the phone. Wait 10 seconds after the end of the call. Use the trigger and ask a short question.
+    - Expected: it works with no request to unlock. If iOS asks to unlock, write it down, open the app, and write down what the line of armed mode says.
+16. With armed mode on and no question running, let the second phone call again. Decline the call. Wait 10 seconds and use the trigger.
+    - Expected: the same as in step 15.
+
+### F. Music and battery
+
+17. With armed mode on, start music in another app. Then open Claude Meta Glass and look at the line of armed mode.
+    - Expected: the music goes on, and the line says "Armed mode: paused by a call or another app" ([ADR 0040](docs/adr/0040-interruptions-resets-and-other-audio.md)).
+    - Pause the music. If the line does not change by itself, leave the app and open it again. Expected: "Armed since" with a new time. Then start the music again for the next step.
+18. Lock the phone while the music plays. Use the trigger and wait 10 seconds. Then stop the music.
+    - The expected result is not known. iOS may refuse the audio, because the music app is the "Now Playing" app. Then you hear nothing, and the question is lost. Write down what you hear, if the music pauses, and what the line of armed mode says after you stop the music.
+19. Write down the battery level of the phone and of the glasses. Leave armed mode on for one hour with the phone locked and the glasses on. Write down both levels again.
+20. Turn on armed mode, if it is not on. Open the Settings app of iOS, then Developer, and tap "Reset Media Services". This restarts the audio of the whole phone. Wait 10 seconds. Open the app and ask a short question with the trigger.
+    - Expected: "Armed since" with a new time, then the start sound and the answer. If the Settings app has no such button, skip this step.
+21. Turn armed mode off.
+    - Expected: "Armed mode: off", and the orange dot goes away.
+
+Milestone 4 is done when:
+
+- at least one trigger starts a question while the phone is locked (step 8, 9 or 11),
+- a phone call during a question does not break the app (steps 14 and 15),
+- and the table below has a result for every Milestone 4 row.
+
 ## Hardware results
 
 The plan marks some behaviour as **VERIFY**: it could not be confirmed from documentation. Each item is tested on the real iPhone and glasses. The result goes into this table.
@@ -319,6 +402,16 @@ The owner reported the Milestone 3 check as one result, "good", on 2026-12-19, a
 | Trigger T2 (App Intent: Action Button or Shortcut), phone locked | 4 | Not tested yet |
 | Trigger T3 (tap on the glasses as a media button), phone unlocked | 4 | Not tested yet |
 | Trigger T3 (tap on the glasses as a media button), phone locked | 4 | Not tested yet |
+| Which media command arrives for a tap, for taking the glasses off, and for putting them on? | 4 | Not tested yet |
+| Siri phrase "Talk to Claude Meta Glass", phone locked, armed mode on. Write down how long the start sound took. | 4 | Not tested yet |
+| The app stays armed on a locked phone, for 10 minutes and for 30 minutes | 4 | Not tested yet |
+| An answer goes on when the phone is locked in the middle of it, armed mode off | 4 | Not tested yet |
+| Armed mode comes back after a phone call without opening the app | 4 | Not tested yet |
+| A trigger works after the glasses were folded and unfolded, phone locked | 4 | Not tested yet |
+| Music with armed mode on: does it pause armed mode, does the music go on when the app is opened, and does armed mode come back when the music stops? | 4 | Not tested yet |
+| Trigger while music plays, phone locked, armed mode on: does a question start, or is it lost? | 4 | Not tested yet |
+| Battery of the phone and of the glasses after one hour of armed mode | 4 | Not tested yet |
+| Armed mode and the voice work again after "Reset Media Services" in the Settings app | 4 | Not tested yet |
 | Does the photo upload go over mobile data while the phone is on the glasses' Wi-Fi? | 5 | Not tested yet |
 | Does photo capture work with a locked phone? | 5 | Not tested yet |
 | Is small text readable in a photo from the stream? | 5 | Not tested yet |

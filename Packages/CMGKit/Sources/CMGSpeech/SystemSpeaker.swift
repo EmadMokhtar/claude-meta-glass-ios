@@ -14,7 +14,8 @@ import Foundation
 public final class SystemSpeaker: Speaker {
     public var onSentenceStarted: (@MainActor () -> Void)?
 
-    private let synthesizer = AVSpeechSynthesizer()
+    /// Internal, so a test can see that `rebuild()` makes a new one.
+    private(set) var synthesizer = AVSpeechSynthesizer()
     private let locale: @MainActor () -> String
     private var bookkeeping = SpeakerBookkeeping<CheckedContinuation<Void, Never>>()
     /// The ID of each sentence that the synthesiser may still report, by the identity of its utterance.
@@ -25,7 +26,6 @@ public final class SystemSpeaker: Speaker {
     /// - Parameter locale: Returns the language of the voice, for example `en-US`. The speaker reads it for each sentence.
     public init(locale: @escaping @MainActor () -> String) {
         self.locale = locale
-        synthesizer.usesApplicationAudioSession = true
         let delegate = SynthesizerDelegate { [weak self] event, box in
             // The main queue runs its blocks in the order they were added, so the callbacks of one
             // sentence arrive in order. A `Task` does not promise an order.
@@ -35,8 +35,13 @@ public final class SystemSpeaker: Speaker {
                 }
             }
         }
-        synthesizer.delegate = delegate
         self.delegate = delegate
+        setUpSynthesizer()
+    }
+
+    private func setUpSynthesizer() {
+        synthesizer.usesApplicationAudioSession = true
+        synthesizer.delegate = delegate
     }
 
     public func enqueue(_ sentence: String) {
@@ -65,6 +70,13 @@ public final class SystemSpeaker: Speaker {
         // The IDs of older generations go, so the table does not grow. A callback that finds no ID is dropped too.
         sentenceIDs = sentenceIDs.filter { $0.value.generation >= stoppedGeneration }
         resume(waits)
+    }
+
+    /// After the restart the old synthesiser is dead: it may never report the end of a sentence, and a wait would not return.
+    public func rebuild() {
+        stopNow()
+        synthesizer = AVSpeechSynthesizer()
+        setUpSynthesizer()
     }
 
     /// Handles a callback of the synthesiser, on the main actor.

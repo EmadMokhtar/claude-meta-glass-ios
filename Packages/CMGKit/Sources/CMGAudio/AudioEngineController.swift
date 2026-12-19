@@ -35,7 +35,7 @@ enum AudioEngineError: Error, Equatable, CustomStringConvertible {
 /// new engine, and the step that was running is run once more (ADR 0017).
 /// `stop()` removes the input tap and throws the engine away.
 @MainActor
-public final class AudioEngineController: AudioLoopback, CuePlaying {
+public final class AudioEngineController: AudioLoopback, CuePlaying, EngineKeeping {
     private struct Graph {
         let engine: AVAudioEngine
         let cuePlayer: AVAudioPlayerNode
@@ -54,6 +54,9 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
     /// Who holds the tap on input bus 0 of `graph`. The recording and the recogniser must never both tap it.
     /// Internal, so tests can set the holder without audio hardware.
     var inputBusTap = InputBusTap()
+    /// Called after iOS stopped the engine because the route or its format changed. `VoiceSession` then starts it
+    /// again in armed mode (ADR 0035). It is not called after `stop()`.
+    public var onEngineStopped: (@MainActor () -> Void)?
 
     public init() {
         var buffers: [Cue: AVAudioPCMBuffer] = [:]
@@ -78,6 +81,8 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
     /// Throws `AudioEngineError.inputInUse` when another tap holds bus 0 already: the tap of speech
     /// recognition (`startInputTap(_:)`) or another recording. The two cannot run together, so the
     /// audio check and a voice turn exclude each other (ADR 0028). Nothing is changed in that case.
+    /// Throws `AudioEngineError.noInput` when the input has no sample rate or no channels, for example while
+    /// the route changes.
     public func record(for duration: Duration) async throws {
         try await retryingOnceIfEngineStopped {
             // Claim the bus first. Then a refused recording does not touch the engine or the other tap.
@@ -88,6 +93,9 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
             let graph = try runningGraph()
             let store = RecordingStore()
             let input = graph.engine.inputNode
+            // The route may have changed since the engine started. Then the input can have no format for a moment,
+            // and a tap would crash the app. See `startInputTap(_:)`.
+            try Self.checkInputFormat(input.outputFormat(forBus: 0))
             // Format nil: the tap uses the input's current format, which cannot mismatch the hardware.
             input.installTap(onBus: 0, bufferSize: 4_096, format: nil, block: Self.tapBlock(writingTo: store))
             do {
@@ -119,6 +127,12 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
             let graph = try runningGraph(recordingFormat: format)
             try await play(recording, on: graph.recordingPlayer, of: graph.engine)
         }
+    }
+
+    /// Starts the engine when it does not run, and leaves it running. The graph has the microphone input, so iOS
+    /// counts it as recording and keeps the app awake in the background. Nobody reads the input without a tap (ADR 0035).
+    public func keepRunning() throws {
+        _ = try runningGraph()
     }
 
     public func stop() {
@@ -211,9 +225,13 @@ public final class AudioEngineController: AudioLoopback, CuePlaying {
             forName: .AVAudioEngineConfigurationChange,
             object: engine,
             queue: nil
-        ) { @Sendable _ in
+        ) { @Sendable [weak self] _ in
             cuePlayer.stop()
             recordingPlayer.stop()
+            // iOS calls this on its own thread. An engine that runs again by then needs nothing more.
+            Task { @MainActor in
+                self?.onEngineStopped?()
+            }
         }
 
         engine.prepare()

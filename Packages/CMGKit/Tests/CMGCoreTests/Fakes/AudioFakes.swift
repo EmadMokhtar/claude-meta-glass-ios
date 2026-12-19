@@ -48,6 +48,10 @@ final class FakeAudioSession: AudioSessionManaging {
     /// When set, `deactivate()` waits at this gate after logging the call.
     var deactivationGate: Gate?
     var deactivationError: FakeAudioError?
+    /// True while another app plays music.
+    var otherAudioPlays = false
+    /// When set, `isOtherAudioPlaying()` waits at this gate.
+    var otherAudioGate: Gate?
 
     init(log: CallLog, routeAfterActivation: AudioRoute) {
         (events, continuation) = AsyncStream.makeStream(of: AudioSessionEvent.self)
@@ -67,6 +71,13 @@ final class FakeAudioSession: AudioSessionManaging {
 
     func currentRoute() async -> AudioRoute {
         routeNow
+    }
+
+    func isOtherAudioPlaying() async -> Bool {
+        if let otherAudioGate {
+            await otherAudioGate.wait()
+        }
+        return otherAudioPlays
     }
 
     func activate(mode: AudioSessionMode) async throws -> AudioRoute {
@@ -138,10 +149,53 @@ final class FakeCues: CuePlaying {
         log.append("cue(\(cue.rawValue))")
         onPlay?(cue)
     }
+}
+
+/// The audio engine, as `VoiceSession` sees it.
+@MainActor
+final class FakeEngine: EngineKeeping {
+    private let log: CallLog
+    var onEngineStopped: (@MainActor () -> Void)?
+    /// The errors of the next calls of `keepRunning()`, one per call. With none left, the calls succeed.
+    var keepRunningErrors: [FakeAudioError] = []
+
+    init(log: CallLog) {
+        self.log = log
+    }
+
+    func keepRunning() throws {
+        log.append("engine.keepRunning")
+        guard keepRunningErrors.isEmpty else {
+            throw keepRunningErrors.removeFirst()
+        }
+    }
 
     func stop() {
-        log.append("cue.stop")
+        log.append("engine.stop")
     }
+
+    /// iOS stops the engine, for example because the route changed.
+    func simulateStop() {
+        onEngineStopped?()
+    }
+}
+
+/// Makes the voice session of a test: on demand, with the fakes of the test.
+@MainActor
+func makeVoiceSession(
+    log: CallLog,
+    session: FakeAudioSession,
+    ownership: AudioOwnership = AudioOwnership(),
+    microphone: FakeMicrophonePermission? = nil,
+    clock: TestClock = TestClock()
+) -> VoiceSession {
+    VoiceSession(
+        session: session,
+        engine: FakeEngine(log: log),
+        microphone: microphone ?? FakeMicrophonePermission(log: log),
+        ownership: ownership,
+        clock: clock
+    )
 }
 
 @MainActor
