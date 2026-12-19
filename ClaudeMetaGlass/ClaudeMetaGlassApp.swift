@@ -1,3 +1,4 @@
+import AppIntents
 import CMGAudio
 import CMGCore
 import CMGGateway
@@ -10,7 +11,14 @@ import SwiftUI
 /// and the URL callback in `.onOpenURL`.
 @main
 struct ClaudeMetaGlassApp: App {
-    @State private var composition = AppComposition()
+    @State private var composition: AppComposition
+
+    init() {
+        let composition = AppComposition()
+        _composition = State(initialValue: composition)
+        // iOS can start the app only to run the intent, with no screen. So the coordinator is registered here, not in a view.
+        AppDependencyManager.shared.add(dependency: composition.coordinator)
+    }
 
     var body: some Scene {
         WindowGroup {
